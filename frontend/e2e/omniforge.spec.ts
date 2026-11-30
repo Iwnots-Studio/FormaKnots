@@ -24,22 +24,61 @@ function pngChunk(type: string, data: Buffer): Buffer {
   return Buffer.concat([len, name, data, crcBuf]);
 }
 
-function buildSubjectPngBuffer(w = 64, h = 64): Buffer {
+function buildSubjectPngBuffer(w = 128, h = 128): Buffer {
   const rows: Buffer[] = [];
+  const cx = w / 2;
+  const cy = h / 2;
+  const outerPadX = Math.floor(w * 0.16);
+  const outerPadY = Math.floor(h * 0.14);
+  const coreRadius = Math.min(w, h) * 0.22;
+
   for (let y = 0; y < h; y++) {
     const row = Buffer.alloc(1 + w * 3);
     row[0] = 0;
     for (let x = 0; x < w; x++) {
-      const inSubject = x >= 16 && x <= w - 16 && y >= 14 && y <= h - 14;
       const offset = 1 + x * 3;
-      if (inSubject) {
-        row[offset] = 30;
-        row[offset + 1] = 90;
-        row[offset + 2] = 220;
-      } else {
+      const inCard =
+        x >= outerPadX && x <= w - outerPadX && y >= outerPadY && y <= h - outerPadY;
+
+      if (!inCard) {
         row[offset] = 246;
-        row[offset + 1] = 247;
-        row[offset + 2] = 250;
+        row[offset + 1] = 248;
+        row[offset + 2] = 252;
+        continue;
+      }
+
+      const dx = x - cx;
+      const dy = y - cy;
+      const dist = Math.hypot(dx, dy);
+      const isBorder =
+        x < outerPadX + 4 ||
+        x > w - outerPadX - 4 ||
+        y < outerPadY + 4 ||
+        y > h - outerPadY - 4;
+      const isAccentStripe = y >= Math.floor(h * 0.68) && y <= Math.floor(h * 0.74);
+
+      if (isBorder) {
+        row[offset] = 22;
+        row[offset + 1] = 44;
+        row[offset + 2] = 112;
+      } else if (dist <= coreRadius * 0.55) {
+        row[offset] = 251;
+        row[offset + 1] = 191;
+        row[offset + 2] = 36;
+      } else if (dist <= coreRadius) {
+        row[offset] = 234;
+        row[offset + 1] = 88;
+        row[offset + 2] = 12;
+      } else if (isAccentStripe) {
+        row[offset] = 16;
+        row[offset + 1] = 185;
+        row[offset + 2] = 129;
+      } else {
+        const tx = (x - outerPadX) / Math.max(1, w - 2 * outerPadX);
+        const ty = (y - outerPadY) / Math.max(1, h - 2 * outerPadY);
+        row[offset] = Math.round(28 + tx * 46);
+        row[offset + 1] = Math.round(78 + ty * 44);
+        row[offset + 2] = Math.round(218 - tx * 30);
       }
     }
     rows.push(row);
@@ -58,6 +97,30 @@ function buildSubjectPngBuffer(w = 64, h = 64): Buffer {
   ]);
 }
 
+function buildWavBuffer(durationSec = 0.4, sampleRate = 22050): Buffer {
+  const numSamples = Math.floor(durationSec * sampleRate);
+  const dataBytes = numSamples * 2;
+  const buf = Buffer.alloc(44 + dataBytes);
+  buf.write("RIFF", 0);
+  buf.writeUInt32LE(36 + dataBytes, 4);
+  buf.write("WAVE", 8);
+  buf.write("fmt ", 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(sampleRate * 2, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write("data", 36);
+  buf.writeUInt32LE(dataBytes, 40);
+  for (let i = 0; i < numSamples; i++) {
+    const sample = Math.round(Math.sin((2 * Math.PI * 440 * i) / sampleRate) * 14000);
+    buf.writeInt16LE(sample, 44 + i * 2);
+  }
+  return buf;
+}
+
 const SCREENSHOT_DIR = path.resolve(__dirname, "../../docs/screenshots");
 
 async function buildSamplePdfBuffer(label: string, width = 595, height = 842): Promise<Buffer> {
@@ -73,14 +136,6 @@ async function buildSamplePdfBuffer(label: string, width = 595, height = 842): P
   });
   p.drawText(label, { x: 60, y: height - 90, size: 22, color: rgb(0.06, 0.09, 0.16) });
   return Buffer.from(await doc.save());
-}
-
-function buildMinimalPngBuffer(): Buffer {
-  // Valid 1x1 black PNG
-  return Buffer.from(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-    "base64"
-  );
 }
 
 test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
@@ -190,7 +245,7 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
     await page.waitForTimeout(150);
     await page.screenshot({
       path: path.join(SCREENSHOT_DIR, "merge-pdf-all-slides.png"),
-      fullPage: false,
+      fullPage: true,
     });
 
     // Interactive PDF Studio
@@ -201,19 +256,20 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
       buffer: pdfA,
     });
     await expect(page.getByText(/Pages \(1\)/i)).toBeVisible({ timeout: 15_000 });
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, "studio-workspace.png"), fullPage: false });
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, "studio-workspace.png"), fullPage: true });
 
-    // Pipeline Builder execution with PNGs
+    // Pipeline Builder execution with rich PNG + full catalog + output capture
     await page.goto("/pipeline");
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, "pipeline-builder-catalog.png"), fullPage: false });
     await page.locator('input[type="file"]').setInputFiles({
-      name: "img.png",
+      name: "artwork.png",
       mimeType: "image/png",
-      buffer: buildMinimalPngBuffer(),
+      buffer: buildSubjectPngBuffer(120, 120),
     });
     await page.getByRole("button", { name: /Execute Full Pipeline/i }).click();
     await expect(page.getByText(/steps completed sequentially/i)).toBeVisible({ timeout: 20_000 });
-    await page.getByText(/steps completed sequentially/i).scrollIntoViewIfNeeded();
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, "pipeline-executed.png"), fullPage: false });
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, "pipeline-executed.png"), fullPage: true });
   });
 
   test("PDF Studio landscape rotation renders unclipped upright preview", async ({ page }) => {
@@ -295,10 +351,11 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
     await page.locator('input[type="file"]').setInputFiles({
       name: "brand.png",
       mimeType: "image/png",
-      buffer: buildMinimalPngBuffer(),
+      buffer: buildSubjectPngBuffer(128, 128),
     });
     await page.getByRole("button", { name: /Run Processing|Mulai Proses/i }).click();
     await expect(page.getByText("formaknot_favicon_pack.zip")).toBeVisible({ timeout: 20_000 });
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, "tool-favicon-pack.png"), fullPage: true });
 
     // Compare PDF tool E2E
     await page.goto("/tools/compare-pdf");
@@ -312,18 +369,18 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
     await expect(page.getByText(/PDF Comparison Report|Laporan Perbandingan PDF/i)).toBeVisible({
       timeout: 20_000,
     });
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, "compare-pdf-diff.png"), fullPage: false });
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, "compare-pdf-diff.png"), fullPage: true });
 
     // Universal Upscaler E2E (2x PNG -> OpenCV Super-Res) + Upscale PDF
     await page.goto("/tools/universal-upscaler");
     await page.locator('input[type="file"]').setInputFiles({
       name: "sprite.png",
       mimeType: "image/png",
-      buffer: buildMinimalPngBuffer(),
+      buffer: buildSubjectPngBuffer(96, 96),
     });
     await page.getByRole("button", { name: /Run Processing|Mulai Proses/i }).click();
     await expect(page.getByText(/opencv-upscaler/i)).toBeVisible({ timeout: 20_000 });
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, "universal-upscaler.png"), fullPage: false });
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, "universal-upscaler.png"), fullPage: true });
 
     await page.goto("/tools/upscale-pdf");
     await page.locator('input[type="file"]').setInputFiles({
@@ -387,7 +444,7 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
     await page.getByRole("button", { name: "+15°" }).click();
     await expect(page.getByText(/Rotate \(30°\)/i)).toBeVisible();
 
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, "studio-interactive-edit.png"), fullPage: false });
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, "studio-interactive-edit.png"), fullPage: true });
 
     // Duplicate and Delete one copy cleanly
     await page.getByRole("button", { name: /Duplicate/i }).click();
@@ -412,6 +469,8 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
     await expect(page.getByRole("combobox", { name: /^Position$/i })).toHaveValue("custom");
     await page.getByRole("button", { name: /Run Processing|Mulai Proses/i }).click();
     await expect(page.getByText(/_watermarked\.pdf/i)).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-preview-stage="true"]').first()).toBeVisible({ timeout: 10_000 });
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, "tool-watermark-canvas.png"), fullPage: true });
   });
 
   test("Batch per-file progress bars + AI Background Remover with transparent & solid modes", async ({
@@ -421,7 +480,7 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
     await page.goto("/tools/remove-background");
     await expect(page.getByRole("heading", { level: 1 })).toContainText(/Background Remover|Hapus Background/i);
 
-    const subjectPng = buildSubjectPngBuffer(72, 72);
+    const subjectPng = buildSubjectPngBuffer(120, 120);
     await page.locator('input[type="file"]').setInputFiles([
       { name: "portrait_01.png", mimeType: "image/png", buffer: subjectPng },
       { name: "product_02.png", mimeType: "image/png", buffer: subjectPng },
@@ -448,7 +507,7 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
 
     await page.screenshot({
       path: path.join(SCREENSHOT_DIR, "batch-progress-bg-remover.png"),
-      fullPage: false,
+      fullPage: true,
     });
   });
 
@@ -497,7 +556,7 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
 
     await page.screenshot({
       path: path.join(SCREENSHOT_DIR, "portrait-zoom-pan-inspector.png"),
-      fullPage: false,
+      fullPage: true,
     });
 
     await page.getByRole("button", { name: "Reset zoom and pan" }).click();
@@ -519,19 +578,24 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
     expect(afterZoomW).toBeGreaterThan(beforeZoomW + 30);
   });
 
-  test("Dashboard displays 7 organized category sections and Pipeline Builder exposes 22 grouped steps + recipes", async ({
+  test("Dashboard displays Popular + 7 category sections and Pipeline Builder exposes 23 grouped steps + recipes", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
 
     const sections = page.locator("[data-category-section]");
-    await expect(sections).toHaveCount(7);
+    await expect(sections).toHaveCount(8);
+    await expect(sections.first()).toHaveAttribute("data-category-section", "popular");
     await sections.first().scrollIntoViewIfNeeded();
     await page.screenshot({
       path: path.join(SCREENSHOT_DIR, "dashboard-grouped-sections.png"),
       fullPage: false,
     });
+
+    await page.getByRole("button", { name: /Paling Populer \(8\)|Most Popular \(8\)/i }).click();
+    await expect(page.locator("[data-category-section]")).toHaveCount(0);
+    await expect(page.getByText(/Compress PDF|Kompres PDF/i).first()).toBeVisible();
 
     await page.getByRole("button", { name: /Video, GIF & Audio \(4\)/i }).click();
     await expect(page.locator("[data-category-section]")).toHaveCount(0);
@@ -605,7 +669,7 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
 
     await page.screenshot({
       path: path.join(SCREENSHOT_DIR, "bg-magic-restore-erase.png"),
-      fullPage: false,
+      fullPage: true,
     });
 
     // Apply edited mask back into the Before/After inspector
@@ -648,16 +712,136 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
     await page.getByRole("button", { name: /Preset Margin Jilid|Binding Margin/i }).click();
     await page.getByLabel("Target paper size").selectOption("A4");
     await expect(page.getByText(/X: \+36pt/i)).toBeVisible();
-    await page.evaluate(() => window.scrollTo(0, 180));
-    await page.waitForTimeout(100);
-
-    await page.screenshot({
-      path: path.join(SCREENSHOT_DIR, "pdf-reposition-workspace.png"),
-      fullPage: false,
-    });
 
     await page.getByRole("button", { name: /Run Processing|Mulai Proses/i }).click();
     await expect(page.getByText(/shift_me_repositioned\.pdf/i)).toBeVisible({ timeout: 20_000 });
     await expect(page.locator("[data-pdf-slide-item]")).toHaveCount(2, { timeout: 15_000 });
+    await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, "pdf-reposition-workspace.png"),
+      fullPage: true,
+    });
+  });
+
+  test("Standalone pages live visual captures (/history with records, /privacy, /compare/formaknot-vs-smallpdf)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // Seed real local IndexedDB history by running an instant browser PDF merge first
+    await page.goto("/tools/merge-pdf");
+    const pdfA = await buildSamplePdfBuffer("History Entry Alpha");
+    const pdfB = await buildSamplePdfBuffer("History Entry Beta");
+    await page.locator('input[type="file"]').setInputFiles([
+      { name: "alpha.pdf", mimeType: "application/pdf", buffer: pdfA },
+      { name: "beta.pdf", mimeType: "application/pdf", buffer: pdfB },
+    ]);
+    await page.getByRole("button", { name: /Run Processing|Mulai Proses/i }).click();
+    await expect(page.getByText("formaknot_merged.pdf")).toBeVisible({ timeout: 15_000 });
+
+    await page.goto("/history");
+    await expect(page.getByText("formaknot_merged.pdf")).toBeVisible({ timeout: 10_000 });
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, "history-page.png"), fullPage: true });
+
+    await page.goto("/privacy");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, "privacy-page.png"), fullPage: true });
+
+    await page.goto("/compare/formaknot-vs-smallpdf");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, "compare-smallpdf-page.png"),
+      fullPage: true,
+    });
+  });
+
+  test("Representative tools across all categories live visual captures", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const samplePdf = await buildSamplePdfBuffer("FormaKnot Sample Document 2026");
+
+    // 1. PDF Layout (Crop & 2-Up)
+    await page.goto("/tools/pdf-layout");
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "layout_src.pdf",
+      mimeType: "application/pdf",
+      buffer: samplePdf,
+    });
+    await page.getByRole("button", { name: /Run Processing|Mulai Proses/i }).click();
+    await expect(page.getByText("layout_src_layout.pdf")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-preview-stage="true"]').first()).toBeVisible({ timeout: 10_000 });
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, "tool-pdf-layout.png"), fullPage: true });
+
+    // 2. Data (CSV) -> Structured PDF
+    await page.goto("/tools/data-to-pdf");
+    await page.getByLabel(/Target Format/i).selectOption("pdf");
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "sales_q4.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("Item,Qty,Total\nFormaKnot Pro,10,Free\nStudio Pack,25,Local\n", "utf-8"),
+    });
+    await page.getByRole("button", { name: /Run Processing|Mulai Proses/i }).click();
+    await expect(page.getByText(/sales_q4\.pdf/i)).toBeVisible({ timeout: 15_000 });
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, "tool-data-to-pdf.png"), fullPage: true });
+
+    // 3. eBook Converter (MD -> EPUB)
+    await page.goto("/tools/ebook-converter");
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "guide.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from("# FormaKnot Handbook\n\nComplete workflow guide by IWNOTS.\n", "utf-8"),
+    });
+    await page.getByRole("button", { name: /Run Processing|Mulai Proses/i }).click();
+    await expect(page.getByText(/guide\.epub/i)).toBeVisible({ timeout: 15_000 });
+    await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, "tool-ebook-converter.png"),
+      fullPage: true,
+    });
+
+    // 4. Audio Converter (WAV -> MP3)
+    await page.goto("/tools/audio-converter");
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "tone.wav",
+      mimeType: "audio/wav",
+      buffer: buildWavBuffer(0.4),
+    });
+    await page.getByRole("button", { name: /Run Processing|Mulai Proses/i }).click();
+    await expect(page.getByText(/tone\.mp3/i)).toBeVisible({ timeout: 20_000 });
+    await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, "tool-audio-converter.png"),
+      fullPage: true,
+    });
+
+    // 5. OCR Extract (PDF -> Text / Markdown)
+    await page.goto("/tools/ocr-extract");
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "scan_doc.pdf",
+      mimeType: "application/pdf",
+      buffer: samplePdf,
+    });
+    await page.getByRole("button", { name: /Run Processing|Mulai Proses/i }).click();
+    await expect(page.getByText(/Result Preview|Pratinjau Hasil/i)).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByText(/scan_doc_ocr\.(txt|md)/i)).toBeVisible({ timeout: 10_000 });
+    await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, "tool-ocr-extract.png"),
+      fullPage: true,
+    });
+
+    // 6. Protect PDF (AES-256)
+    await page.goto("/tools/protect-pdf");
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "secret.pdf",
+      mimeType: "application/pdf",
+      buffer: samplePdf,
+    });
+    await page.getByPlaceholder("Enter strong password").fill("FormaKnot2026!");
+    await page.getByRole("button", { name: /Run Processing|Mulai Proses/i }).click();
+    await expect(page.getByText("secret_protected.pdf")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/Merender seluruh halaman|Rendering all PDF/i)).toHaveCount(0, {
+      timeout: 10_000,
+    });
+    await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, "tool-protect-pdf.png"),
+      fullPage: true,
+    });
   });
 });

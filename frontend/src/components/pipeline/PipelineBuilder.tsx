@@ -286,8 +286,8 @@ export function PipelineBuilder() {
             </h1>
             <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
               {locale === "id"
-                ? "Rangkai 22 operasi PDF, OCR, Gambar AI, Video/Audio, eBook, dan Arsip ZIP dalam 1 klik tanpa download-upload berulang."
-                : "Chain 22 modular PDF, OCR, AI Image, Media, eBook, and Archive operations into a single 1-click automation."}
+                ? `Rangkai ${PIPELINE_STEP_CATALOG.length} operasi PDF, OCR, Gambar AI, Video/Audio, eBook, dan Arsip ZIP dalam 1 klik tanpa download-upload berulang.`
+                : `Chain ${PIPELINE_STEP_CATALOG.length} modular PDF, OCR, AI Image, Media, eBook, and Archive operations into a single 1-click automation.`}
             </p>
           </div>
           <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 font-mono text-xs font-bold text-blue-700 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-300">

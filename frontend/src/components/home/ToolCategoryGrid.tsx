@@ -2,20 +2,34 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Search, ShieldCheck, Server } from "lucide-react";
+import { Flame, Search, ShieldCheck, Server } from "lucide-react";
 import { useAppPrefs } from "@/lib/i18n/I18nProvider";
 import {
   CATEGORY_META,
   CATEGORY_ORDER,
+  POPULAR_GROUP_META,
+  POPULAR_TOOL_SLUGS,
   TOOLS_REGISTRY,
+  getPopularTools,
   type ToolCategory,
   type ToolDefinition,
 } from "@/lib/tools/registry";
 import { ToolIcon } from "@/components/tools/ToolIcon";
 
-function ToolCard({ tool, locale }: { tool: ToolDefinition; locale: "en" | "id" }) {
+const POPULAR_SLUG_SET = new Set(POPULAR_TOOL_SLUGS);
+
+function ToolCard({
+  tool,
+  locale,
+  showPopularTag = false,
+}: {
+  tool: ToolDefinition;
+  locale: "en" | "id";
+  showPopularTag?: boolean;
+}) {
   const catMeta = CATEGORY_META[tool.category];
   const href = tool.routeOverride || `/tools/${tool.slug}`;
+  const isPopular = showPopularTag && POPULAR_SLUG_SET.has(tool.slug);
 
   return (
     <Link
@@ -54,6 +68,12 @@ function ToolCard({ tool, locale }: { tool: ToolDefinition; locale: "en" | "id" 
         <span className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${catMeta.badgeClass}`}>
           {catMeta.label[locale]}
         </span>
+        {isPopular && (
+          <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-300">
+            <Flame className="h-3 w-3" aria-hidden="true" />
+            {locale === "id" ? "Populer" : "Popular"}
+          </span>
+        )}
         {tool.supportsTargetSize && (
           <span className="rounded-md bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-orange-700 dark:bg-orange-950/60 dark:text-orange-300">
             Target KB/MB
@@ -67,7 +87,7 @@ function ToolCard({ tool, locale }: { tool: ToolDefinition; locale: "en" | "id" 
 export function ToolCategoryGrid() {
   const { locale, t, strictBrowserOnly } = useAppPrefs();
   const [query, setQuery] = useState("");
-  const [activeCat, setActiveCat] = useState<ToolCategory | "all">("all");
+  const [activeCat, setActiveCat] = useState<ToolCategory | "all" | "popular">("all");
 
   const visibleBase = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -100,19 +120,46 @@ export function ToolCategoryGrid() {
     return counts;
   }, [visibleBase]);
 
+  const popularTools = useMemo(() => getPopularTools(visibleBase), [visibleBase]);
+
   const filteredTools = useMemo(() => {
     if (activeCat === "all") return visibleBase;
+    if (activeCat === "popular") return popularTools;
     return visibleBase.filter((tool) => tool.category === activeCat);
-  }, [activeCat, visibleBase]);
+  }, [activeCat, popularTools, visibleBase]);
 
   const groupedSections = useMemo(() => {
     if (activeCat !== "all" || query.trim() !== "") return null;
-    return CATEGORY_ORDER.map((cat) => ({
-      cat,
-      meta: CATEGORY_META[cat],
-      tools: visibleBase.filter((tool) => tool.category === cat),
-    })).filter((g) => g.tools.length > 0);
-  }, [activeCat, query, visibleBase]);
+    const sections: Array<{
+      key: string;
+      meta: { label: Record<"en" | "id", string>; subtitle: Record<"en" | "id", string>; badgeClass: string };
+      isPopular: boolean;
+      tools: ToolDefinition[];
+    }> = [];
+
+    if (popularTools.length > 0) {
+      sections.push({
+        key: "popular",
+        meta: POPULAR_GROUP_META,
+        isPopular: true,
+        tools: popularTools,
+      });
+    }
+
+    for (const cat of CATEGORY_ORDER) {
+      const catTools = visibleBase.filter((tool) => tool.category === cat);
+      if (catTools.length > 0) {
+        sections.push({
+          key: cat,
+          meta: CATEGORY_META[cat],
+          isPopular: false,
+          tools: catTools,
+        });
+      }
+    }
+
+    return sections;
+  }, [activeCat, popularTools, query, visibleBase]);
 
   return (
     <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
@@ -145,6 +192,18 @@ export function ToolCategoryGrid() {
           >
             {t.allCategories} ({visibleBase.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveCat("popular")}
+            className={`inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold ${
+              activeCat === "popular"
+                ? "border-amber-700 bg-amber-700 text-white"
+                : "border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950/80"
+            }`}
+          >
+            <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+            {POPULAR_GROUP_META.label[locale]} ({popularTools.length})
+          </button>
           {CATEGORY_ORDER.map((cat) => (
             <button
               key={cat}
@@ -165,11 +224,14 @@ export function ToolCategoryGrid() {
       {/* Grouped Category Sections (All View) or Flat Filtered Grid (Search / Category Tab) */}
       {groupedSections ? (
         <div className="mt-10 space-y-10">
-          {groupedSections.map(({ cat, meta, tools }) => (
-            <div key={cat} data-category-section={cat} className="space-y-4">
+          {groupedSections.map(({ key, meta, isPopular, tools }) => (
+            <div key={key} data-category-section={key} className="space-y-4">
               <div className="flex flex-wrap items-end justify-between gap-2 border-b border-slate-200 pb-2.5 dark:border-slate-800">
                 <div>
                   <div className="flex items-center gap-2.5">
+                    {isPopular && (
+                      <Flame className="h-5 w-5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                    )}
                     <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50">
                       {meta.label[locale]}
                     </h2>
@@ -184,7 +246,7 @@ export function ToolCategoryGrid() {
               </div>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {tools.map((tool) => (
-                  <ToolCard key={tool.slug} tool={tool} locale={locale} />
+                  <ToolCard key={tool.slug} tool={tool} locale={locale} showPopularTag={!isPopular} />
                 ))}
               </div>
             </div>
@@ -193,7 +255,12 @@ export function ToolCategoryGrid() {
       ) : (
         <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filteredTools.map((tool) => (
-            <ToolCard key={tool.slug} tool={tool} locale={locale} />
+            <ToolCard
+              key={tool.slug}
+              tool={tool}
+              locale={locale}
+              showPopularTag={activeCat !== "popular"}
+            />
           ))}
         </div>
       )}

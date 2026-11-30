@@ -113,6 +113,28 @@ export const CATEGORY_ORDER: ToolCategory[] = [
   "security-ocr",
 ];
 
+export const POPULAR_TOOL_SLUGS: string[] = [
+  "compress-pdf",
+  "target-size-pdf",
+  "merge-pdf",
+  "organize-pdf",
+  "pdf-to-word",
+  "images-to-pdf",
+  "remove-background",
+  "universal-upscaler",
+];
+
+export const POPULAR_GROUP_META = {
+  label: { en: "Most Popular", id: "Paling Populer" },
+  subtitle: {
+    en: "Most frequently used PDF, compression, conversion & AI tools for quick daily access.",
+    id: "Fitur PDF, kompresi, konversi & AI yang paling sering digunakan untuk akses cepat.",
+  },
+  badgeClass:
+    "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
+  iconColor: "text-amber-600 dark:text-amber-400",
+} as const;
+
 export const TOOLS_REGISTRY: ToolDefinition[] = [
   // 1. Compress & Optimize (6)
   {
@@ -848,4 +870,12 @@ export const TOOLS_REGISTRY: ToolDefinition[] = [
 
 export function getToolBySlug(slug: string): ToolDefinition | undefined {
   return TOOLS_REGISTRY.find((t) => t.slug === slug);
+}
+
+/** Resolve ordered curated popular tools from any filtered or full tool list. */
+export function getPopularTools(sourceTools: ToolDefinition[] = TOOLS_REGISTRY): ToolDefinition[] {
+  const bySlug = new Map(sourceTools.map((tool) => [tool.slug, tool]));
+  return POPULAR_TOOL_SLUGS.map((slug) => bySlug.get(slug)).filter(
+    (tool): tool is ToolDefinition => Boolean(tool),
+  );
 }

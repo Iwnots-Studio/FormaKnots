@@ -6,6 +6,7 @@ Welcome to the central technical documentation for **FormaKnot** by **IWNOTS** *
 
 | Document | Purpose |
 | :--- | :--- |
+| [PREVIEW.md](./PREVIEW.md) | **Visual All-Pages Preview Gallery** showcasing all `32` live screenshots across `/`, `/studio`, `/pipeline`, `/history`, `/privacy`, `/compare/formaknot-vs-smallpdf`, and every `/tools/[slug]` category. |
 | [SETUP.md](./SETUP.md) | Prerequisites, local Python `.venv` + Next.js dev setup, Docker Compose full-stack setup, and troubleshooting. |
 | [DEPLOYMENT.md](./DEPLOYMENT.md) | Production deployment blueprints for **Vercel**, **Cloudflare Workers** (`@opennextjs/cloudflare`), and **Docker Backend Workers** (Cloud Run / Fly.io / Railway / VPS). |
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Hybrid Client/Server routing, Dual-Mode capability auto-detection, Interactive PDF Studio, Pipeline engine, and Ephemeral Cleanup security model. |

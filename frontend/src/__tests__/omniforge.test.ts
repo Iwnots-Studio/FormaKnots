@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { detectSmartSuggestions, formatBytes } from "@/lib/tools/autoDetect";
 import { convertTabularInBrowser, csvToJsonRecords, jsonToCsvText } from "@/lib/client-engines/dataClient";
-import { TOOLS_REGISTRY, CATEGORY_ORDER } from "@/lib/tools/registry";
+import { TOOLS_REGISTRY, CATEGORY_ORDER, POPULAR_TOOL_SLUGS, getPopularTools } from "@/lib/tools/registry";
 import { PIPELINE_RECIPES, PIPELINE_STEP_CATALOG } from "@/components/pipeline/pipelineCatalog";
 import { getSeoGuideForTool } from "@/lib/tools/seoContent";
 import { deleteCustomPreset, listCustomPresets, saveCustomPreset } from "@/lib/storage/customPresets";
@@ -138,12 +138,23 @@ describe("Aspect-Fitted Preview Box Sizing", () => {
 });
 
 describe("Grouped Dashboard Registry & Expanded Pipeline Catalog", () => {
-  it("groups all 40 registry tools into 7 non-empty ordered categories", () => {
+  it("groups all 40 registry tools into 7 non-empty ordered categories plus 8 popular tools", () => {
     expect(CATEGORY_ORDER).toHaveLength(7);
     expect(TOOLS_REGISTRY).toHaveLength(40);
     for (const cat of CATEGORY_ORDER) {
       expect(TOOLS_REGISTRY.filter((t) => t.category === cat).length).toBeGreaterThanOrEqual(4);
     }
+
+    const popular = getPopularTools();
+    expect(POPULAR_TOOL_SLUGS).toHaveLength(8);
+    expect(popular).toHaveLength(8);
+    expect(new Set(popular.map((t) => t.slug)).size).toBe(8);
+
+    const browserOnlyPopular = getPopularTools(
+      TOOLS_REGISTRY.filter((t) => t.executionMode !== "server"),
+    );
+    expect(browserOnlyPopular.length).toBeGreaterThan(0);
+    expect(browserOnlyPopular.every((t) => t.executionMode !== "server")).toBe(true);
   });
 
   it("exposes all 23 modular operations and 5 recipes in Pipeline Builder", () => {

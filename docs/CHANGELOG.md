@@ -2,10 +2,18 @@
 
 ## [0.2.9] - 2026-11-30
 
-### Changed
+### Added & Changed
 - **Project Rebrand (`OmniForge` → `FormaKnot by IWNOTS`)**:
   - Renamed the project across the entire codebase to **FormaKnot** with attribution to **IWNOTS** *(Innovative Web and Network Oriented Technology Studio)* while preserving all 40 tools, hybrid browser/worker processing pipelines, and internal Python module import paths (`src/omniforge/`).
   - Updated Navbar, Footer, SEO metadata/JSON-LD, `/compare/formaknot-vs-smallpdf` route (removing legacy `/compare/omniforge-vs-smallpdf`), `sitemap.ts`, `manifest.webmanifest`, `sw.js`, `CommandPalette.tsx` (`formaknot:open-command-palette`), IndexedDB/localStorage keys (`formaknot_*`), downloadable archive/PDF filenames (`formaknot_merged.pdf`, `formaknot_bundle.zip`, `formaknot_favicon_pack.zip`), PDF producer metadata (`FormaKnot by IWNOTS`), FastAPI settings (`FORMAKNOT_*`, `FormaKnot API by IWNOTS`), Docker/env templates, tests, and documentation.
+- **Most Popular / Frequently Used Dashboard Group (`registry.ts`, `ToolCategoryGrid.tsx`)**:
+  - Added `POPULAR_TOOL_SLUGS`, `POPULAR_GROUP_META`, and `getPopularTools()` in `frontend/src/lib/tools/registry.ts` curating 8 daily core tools (`compress-pdf`, `target-size-pdf`, `merge-pdf`, `organize-pdf`, `pdf-to-word`, `images-to-pdf`, `remove-background`, `universal-upscaler`).
+  - Added the interactive **`Most Popular (8)` / `Paling Populer (8)`** filter pill next to `All Categories`, rendered the top `data-category-section="popular"` 2×4 quick-access section ahead of the 7 functional categories (`8` sections total), respected `strictBrowserOnly` filtering automatically, and added `Populer / Popular` badges on popular cards in category/search views.
+
+- **Dedicated All-Pages Visual Preview & Live Screenshot Refresh (`docs/PREVIEW.md`, `README.md`, `e2e/omniforge.spec.ts`)**:
+  - Upgraded E2E synthetic PNG/WAV fixtures (`buildSubjectPngBuffer` multi-color emblem, `buildWavBuffer`) and switched workspace/studio/pipeline captures to crisp full-page renders (`fullPage: true`) after confirming final canvas/text/lock states (fixing incomplete/cropped and spinner states, and aligning `PipelineBuilder.tsx` subtitle count dynamically with `${PIPELINE_STEP_CATALOG.length}`).
+  - Added E2E visual captures for all previously missing routes & tool categories (`/history`, `/privacy`, `/compare/formaknot-vs-smallpdf`, `/pipeline` catalog view, `/tools/watermark-pdf`, `/tools/pdf-layout`, `/tools/data-to-pdf`, `/tools/ebook-converter`, `/tools/favicon-generator`, `/tools/audio-converter`, `/tools/ocr-extract`, `/tools/protect-pdf`) — totaling **32 live screenshots** in `docs/screenshots/`.
+  - Created standalone [docs/PREVIEW.md](./PREVIEW.md) organizing all 32 live screenshots across every route and category, and added a highlighted showcase overview inside root `README.md`.
 
 ### Verified
 - `ruff check src tests`: `All checks passed!`
@@ -14,7 +22,7 @@
 - `npm test` (Vitest): `16 passed`
 - `npm run lint` (ESLint): `0 errors, 0 warnings`
 - `npm run build` (Next.js 16.4.6 Turbopack): `49` static/SSG routes built cleanly (`/compare/formaknot-vs-smallpdf` included)
-- `npx playwright test`: `11 passed (13.8s)` (including live homepage `FormaKnot` + `by IWNOTS` branding checks and updated screenshots)
+- `npx playwright test`: `13 passed (24.9s)` across all routes & `32` live UI screenshots
 
 ## [0.2.8] - 2026-11-30
 
