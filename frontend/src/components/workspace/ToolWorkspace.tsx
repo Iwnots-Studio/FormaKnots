@@ -10,7 +10,10 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  FolderDown,
   FolderPlus,
+  PanelLeft,
+  PanelRight,
   Loader2,
   Play,
   Server,
@@ -21,6 +24,8 @@ import {
   Zap,
 } from "lucide-react";
 import { useAppPrefs } from "@/lib/i18n/I18nProvider";
+import { Badge, Button, IconButton, Kbd, buttonClass } from "@/components/ui/Button";
+import { useOutputFolder } from "@/components/layout/OutputFolderChip";
 import {
   CATEGORY_META,
   type ToolDefinition,
@@ -309,6 +314,8 @@ function isWorkerNetworkFailure(err: unknown): boolean {
   );
 }
 
+const nowMs = () => performance.now();
+
 export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
   const { locale, t, strictBrowserOnly, preferLocalEngine, workerAvailable } = useAppPrefs();
   const { stagedFiles, clearStagedFiles } = useStagedFiles();
@@ -337,6 +344,13 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
   const [copiedShareLink, setCopiedShareLink] = useState(false);
   const activeJobIdRef = useRef<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [centerTab, setCenterTab] = useState<"canvas" | "output">("canvas");
+  const [mobilePane, setMobilePane] = useState<"files" | "canvas" | "inspector">("files");
+  const [showFilesPane, setShowFilesPane] = useState(true);
+  const [showInspector, setShowInspector] = useState(true);
+  const [lastRunMs, setLastRunMs] = useState<number | null>(null);
+  const [lastSaved, setLastSaved] = useState<string | null>(null);
+  const outputFolder = useOutputFolder();
 
   useEffect(() => {
     if (stagedFiles.length > 0) {
@@ -459,6 +473,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
       setFormValues({});
     }
     setFiles((prev) => (tool.multiple ? [...prev, ...incoming] : [incoming[0]]));
+    setMobilePane("inspector");
     setFileProgress({});
     setOverallProgress(null);
     setErrorMsg(null);
@@ -484,6 +499,15 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
   const catMeta = CATEGORY_META[tool.category];
 
   const handleRun = async () => {
+    const t0 = nowMs();
+    await runTool();
+    setLastRunMs(nowMs() - t0);
+    // Show the Output tab (it falls back to Canvas when the run produced nothing).
+    setCenterTab("output");
+    setMobilePane("canvas");
+  };
+
+  const runTool = async () => {
     if (files.length === 0 || blockedByPrivacy) return;
     setProcessing(true);
     setErrorMsg(null);
@@ -2248,6 +2272,50 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
     await saveExportedBlob(zipBlob, `formaknot_${tool.slug}_batch.zip`);
   };
 
+  const handleSaveAll = async () => {
+    if (results.length === 0) return;
+    if (outputFolder || results.length === 1) {
+      for (const r of results) await saveExportedBlob(r.outputBlob, r.outputFilename);
+      return;
+    }
+    await handleDownloadAllZip();
+  };
+
+  useEffect(() => {
+    const onSaved = (e: Event) => setLastSaved((e as CustomEvent<{ name: string }>).detail.name);
+    window.addEventListener("formaknot:file-saved", onSaved);
+    return () => window.removeEventListener("formaknot:file-saved", onSaved);
+  }, []);
+
+  // Workspace shortcuts: Ctrl+Enter run, Ctrl+O add files, Ctrl+Shift+S save all, [ and ] toggle panes.
+  const shortcutRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  useEffect(() => {
+    shortcutRef.current = (e: KeyboardEvent) => {
+    const el = e.target as HTMLElement | null;
+    const typing = !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key === "Enter") {
+      e.preventDefault();
+      if (!(files.length === 0 || processing || blockedByPrivacy || workerMissingForServerTool)) void handleRun();
+    } else if (mod && e.key.toLowerCase() === "o") {
+      e.preventDefault();
+      inputRef.current?.click();
+    } else if (mod && e.shiftKey && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      void handleSaveAll();
+    } else if (!typing && !mod && e.key === "[") {
+      setShowFilesPane((v) => !v);
+    } else if (!typing && !mod && e.key === "]") {
+      setShowInspector((v) => !v);
+    }
+    };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => shortcutRef.current(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const handlePurgeWorker = async () => {
     try {
       const removed = await purgeServerTempFiles();
@@ -2261,57 +2329,46 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
     }
   };
 
+  const hasCanvas = tool.slug === "watermark-pdf" || tool.slug === "reposition-pdf";
+  const activeCenterTab = results.length > 0 || compareResult ? centerTab : "canvas";
+  const totalIn = results.reduce((s, r) => s + (r.originalBytes || r.originalFile.size), 0);
+  const totalOut = results.reduce((s, r) => s + r.outputBytes, 0);
+  const runDisabled = files.length === 0 || processing || blockedByPrivacy || workerMissingForServerTool;
+  const paneLabel = (key: "files" | "canvas" | "inspector") =>
+    key === "files" ? (locale === "id" ? "File" : "Files") : key === "canvas" ? (locale === "id" ? "Pratinjau" : "Preview") : (locale === "id" ? "Pengaturan" : "Settings");
+
   return (
-    <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-4">
-            <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border ${catMeta.badgeClass}`}>
-              <ToolIcon name={tool.iconName} className={`h-6 w-6 ${catMeta.iconColor}`} />
+    <div className="flex flex-col">
+      {/* Tool header bar */}
+      <div className="border-b border-line bg-surface px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${catMeta.badgeClass}`}>
+              <ToolIcon name={tool.iconName} className={`h-[18px] w-[18px] ${catMeta.iconColor}`} />
             </span>
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-50">
-                  {tool.title[locale]}
-                </h1>
-                <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                  {tool.executionMode === "browser" ? (
-                    <>
-                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                      {t.badgeBrowser}
-                    </>
-                  ) : tool.executionMode === "hybrid" ? (
-                    <>
-                      <ShieldCheck className="h-3.5 w-3.5 text-blue-600" />
-                      {t.badgeHybrid}
-                    </>
+                <h1 className="truncate text-[17px] font-semibold tracking-tight text-fg">{tool.title[locale]}</h1>
+                <Badge tone={tool.executionMode === "browser" ? "ok" : "accent"}>
+                  {tool.executionMode === "server" ? (
+                    <Server className="h-3 w-3" aria-hidden="true" />
                   ) : (
-                    <>
-                      <Server className="h-3.5 w-3.5 text-blue-600" />
-                      {t.badgeServer}
-                    </>
+                    <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                   )}
-                </span>
+                  {tool.executionMode === "browser" ? t.badgeBrowser : tool.executionMode === "hybrid" ? t.badgeHybrid : t.badgeServer}
+                </Badge>
               </div>
-              <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
-                {tool.shortDesc[locale]}
-              </p>
+              <p className="mt-0.5 truncate text-[12.5px] text-fg-muted">{tool.shortDesc[locale]}</p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {tool.supportsCustomControls && (
-              <button
-                type="button"
+              <Button
+                size="sm"
                 onClick={handleCopyShareLink}
-                className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                icon={copiedShareLink ? <Check className="h-3.5 w-3.5 text-ok" aria-hidden="true" /> : <Share2 className="h-3.5 w-3.5" aria-hidden="true" />}
               >
-                {copiedShareLink ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-                ) : (
-                  <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
                 {copiedShareLink
                   ? locale === "id"
                     ? "Tautan Disalin"
@@ -2319,31 +2376,24 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
                   : locale === "id"
                     ? "Salin Link Preset"
                     : "Share Config URL"}
-              </button>
+              </Button>
             )}
             {tool.executionMode !== "browser" && workerAvailable && (
-              <button
-                type="button"
-                onClick={handlePurgeWorker}
-                className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <Button size="sm" variant="ghost" onClick={handlePurgeWorker} icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}>
                 {t.purgeServerTemp}
-              </button>
+              </Button>
             )}
           </div>
         </div>
 
         {purgeBanner && (
-          <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-            {purgeBanner}
-          </p>
+          <p className="mt-2.5 rounded-md border border-ok/30 bg-ok/10 px-3 py-1.5 text-xs text-ok">{purgeBanner}</p>
         )}
 
         {blockedByPrivacy && (
           <div
             role="alert"
-            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+            className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warn/40 bg-warn/10 px-3 py-2.5 text-[12.5px] text-fg"
           >
             <span>
               {locale === "id"
@@ -2359,168 +2409,424 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
         {workerMissingForServerTool && (
           <div
             role="alert"
-            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+            className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warn/40 bg-warn/10 px-3 py-2.5 text-[12.5px] text-fg"
           >
             <span>
               {locale === "id"
                 ? "Alat khusus ini memerlukan sambungan ke Worker (PC / Docker / Desktop) karena memproses format Office atau enkripsi AES-256. Hubungkan Worker lewat Wi-Fi di halaman Privasi, atau gunakan 32 alat Lokal/Hybrid lain yang berjalan langsung di perangkat Anda."
                 : "This specialized tool requires a connected Worker (PC / Docker / Desktop) for Office documents or AES-256 encryption. Pair a Worker in Privacy settings, or use the 32 Browser/Hybrid tools that run directly on your device."}
             </span>
-            <Link
-              href="/privacy"
-              className="inline-flex min-h-[36px] shrink-0 items-center rounded-lg bg-amber-600 px-3 text-xs font-bold text-white hover:bg-amber-700"
-            >
+            <Link href="/privacy" className={buttonClass("primary", "sm")}>
               {locale === "id" ? "Hubungkan Worker →" : "Connect Worker →"}
             </Link>
           </div>
         )}
       </div>
 
-      {/* Main Split Grid: Left File Queue + Right Presets/Custom Panel */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Dropzone & Batch File Queue */}
-        <div className="space-y-4 lg:col-span-7">
+      {/* Mobile pane switcher */}
+      <div className="flex border-b border-line bg-surface lg:hidden" role="tablist" aria-label={locale === "id" ? "Panel workspace" : "Workspace panes"}>
+        {(["files", "canvas", "inspector"] as const).map((key) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={mobilePane === key}
+            onClick={() => setMobilePane(key)}
+            className={`h-10 flex-1 cursor-pointer border-b-2 text-[12.5px] font-medium ${
+              mobilePane === key ? "border-accent text-fg" : "border-transparent text-fg-muted"
+            }`}
+          >
+            {paneLabel(key)}
+            {key === "files" && files.length > 0 && <span className="ml-1 font-mono text-fg-subtle">{files.length}</span>}
+          </button>
+        ))}
+      </div>
+
+      {/* Three-pane workspace */}
+      <div
+        className={`grid min-h-[calc(100dvh-3rem)] grid-cols-1 lg:min-h-[640px] ${
+          showFilesPane && showInspector
+            ? "lg:grid-cols-[260px_minmax(0,1fr)_minmax(340px,380px)]"
+            : showFilesPane
+              ? "lg:grid-cols-[260px_minmax(0,1fr)]"
+              : showInspector
+                ? "lg:grid-cols-[minmax(0,1fr)_minmax(340px,380px)]"
+                : "lg:grid-cols-1"
+        }`}
+      >
+        {/* Files pane */}
+        <aside
+          aria-label={locale === "id" ? "File masukan" : "Input files"}
+          className={`flex-col border-line bg-surface lg:border-r ${mobilePane === "files" ? "flex" : "hidden"} ${showFilesPane ? "lg:flex" : "lg:hidden"}`}
+        >
+          <input
+            ref={inputRef}
+            type="file"
+            accept={tool.acceptAttr}
+            multiple={tool.multiple}
+            aria-label={t.browseFiles}
+            className="sr-only"
+            onChange={(e) => addIncoming(e.target.files)}
+          />
+          <div className="flex h-9 items-center justify-between border-b border-line px-3">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-muted">
+              {files.length} {locale === "id" ? "File di Antrean" : "Queued File(s)"}
+            </p>
+            {files.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFiles([]);
+                  setResults([]);
+                  setFileProgress({});
+                  setOverallProgress(null);
+                }}
+                className="cursor-pointer text-[11.5px] text-fg-subtle hover:text-danger"
+              >
+                {t.clearFiles}
+              </button>
+            )}
+          </div>
+
           <div
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
               addIncoming(e.dataTransfer.files);
             }}
-            className="rounded-xl border-2 border-dashed border-slate-300 bg-white p-6 text-center transition-colors duration-200 hover:border-blue-500 dark:border-slate-700 dark:bg-slate-900"
+            className="m-2.5 rounded-lg border border-dashed border-line-strong p-3 text-center transition-colors hover:border-accent"
           >
-            <input
-              ref={inputRef}
-              type="file"
-              accept={tool.acceptAttr}
-              multiple={tool.multiple}
-              aria-label={t.browseFiles}
-              className="sr-only"
-              onChange={(e) => addIncoming(e.target.files)}
-            />
-            <button
-              type="button"
+            <Button
+              variant={files.length === 0 ? "primary" : "secondary"}
+              size="sm"
+              className="w-full"
               onClick={() => inputRef.current?.click()}
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-orange-600 px-5 text-sm font-semibold text-white hover:bg-orange-700"
+              icon={<FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />}
             >
-              <FolderPlus className="h-4 w-4" aria-hidden="true" />
               {files.length > 0 && tool.multiple
                 ? locale === "id"
                   ? "Tambah File Batch"
                   : "Add More Files"
                 : t.browseFiles}
-            </button>
-            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-              {tool.acceptedExtensions.join(", ")}
-            </p>
+            </Button>
+            <p className="mt-1.5 font-mono text-[10.5px] text-fg-subtle">{tool.acceptedExtensions.join(" ")}</p>
           </div>
 
           {files.length > 0 && (
-            <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-              <div className="mb-3 flex items-center justify-between">
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                  {files.length} {locale === "id" ? "File di Antrean" : "Queued File(s)"}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFiles([]);
-                    setResults([]);
-                    setFileProgress({});
-                    setOverallProgress(null);
-                  }}
-                  className="cursor-pointer text-xs font-medium text-red-600 hover:underline dark:text-red-400"
+            <ul className="scroll-thin flex-1 space-y-1 overflow-y-auto px-2.5 pb-3">
+              {files.map((f, idx) => (
+                <li
+                  key={`${f.name}_${idx}`}
+                  className="group rounded-md border border-line bg-surface-2 px-2.5 py-2"
                 >
-                  {t.clearFiles}
-                </button>
-              </div>
-              <ul className="space-y-2">
-                {files.map((f, idx) => (
-                  <li
-                    key={`${f.name}_${idx}`}
-                    className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/60"
-                  >
+                  <div className="flex items-start gap-2">
+                    <span className="mt-0.5 font-mono text-[10.5px] text-fg-subtle">{String(idx + 1).padStart(2, "0")}</span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                      <p className="truncate text-[12.5px] font-medium text-fg" title={f.name}>
                         {f.name}
                       </p>
-                      <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                        {formatBytes(f.size)}
-                      </p>
+                      <p className="font-mono text-[10.5px] text-fg-subtle">{formatBytes(f.size)}</p>
                     </div>
-                    {fileProgress[idx] && (
-                      <InlineFileProgress state={fileProgress[idx]} locale={locale} />
-                    )}
-                    <div className="flex shrink-0 items-center gap-1">
+                    <div className="flex shrink-0 items-center opacity-70 group-hover:opacity-100">
                       {tool.multiple && files.length > 1 && (
                         <>
-                          <button
-                            type="button"
-                            onClick={() => moveFile(idx, -1)}
-                            aria-label="Move file up"
-                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                          >
-                            <ArrowUp className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => moveFile(idx, 1)}
-                            aria-label="Move file down"
-                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                          >
-                            <ArrowDown className="h-3.5 w-3.5" />
-                          </button>
+                          <IconButton label="Move file up" onClick={() => moveFile(idx, -1)} className="h-6 min-w-6">
+                            <ArrowUp className="h-3 w-3" />
+                          </IconButton>
+                          <IconButton label="Move file down" onClick={() => moveFile(idx, 1)} className="h-6 min-w-6">
+                            <ArrowDown className="h-3 w-3" />
+                          </IconButton>
                         </>
                       )}
-                      <button
-                        type="button"
+                      <IconButton
+                        label={`Remove ${f.name}`}
                         onClick={() => {
                           setFiles((prev) => prev.filter((_, i) => i !== idx));
                           setFileProgress({});
                           setOverallProgress(null);
                         }}
-                        aria-label={`Remove ${f.name}`}
-                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-slate-200 bg-white text-red-600 hover:bg-red-50 dark:border-slate-700 dark:bg-slate-800 dark:text-red-400"
+                        className="h-6 min-w-6 hover:text-danger"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                        <Trash2 className="h-3 w-3" />
+                      </IconButton>
                     </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
+                  </div>
+                  {fileProgress[idx] && (
+                    <div className="mt-1.5">
+                      <InlineFileProgress state={fileProgress[idx]} locale={locale} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
           )}
-        </div>
+        </aside>
 
-        {/* Progressive Disclosure Control Panel: Quick Presets + Custom Controls */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900">
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
-            <button
-              type="button"
-              onClick={() => setCtrl("presetTab", "preset")}
-              className={`inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                controls.presetTab === "preset"
-                  ? "bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-50"
-                  : "text-slate-600 dark:text-slate-300"
-              }`}
+        {/* Canvas / output pane */}
+        <section
+          aria-label={locale === "id" ? "Pratinjau & hasil" : "Preview & output"}
+          className={`min-w-0 flex-col bg-canvas ${mobilePane === "canvas" ? "flex" : "hidden"} lg:flex`}
+        >
+          <div className="flex h-9 items-center gap-1 border-b border-line px-2">
+            <IconButton
+              label={locale === "id" ? "Panel file ( [ )" : "Toggle files panel ( [ )"}
+              onClick={() => setShowFilesPane((v) => !v)}
+              active={showFilesPane}
+              className="hidden h-7 lg:inline-flex"
             >
-              <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-              {t.tabPresets}
-            </button>
-            <button
-              type="button"
-              onClick={() => setCtrl("presetTab", "custom")}
-              className={`inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                controls.presetTab === "custom"
-                  ? "bg-white text-blue-700 dark:bg-slate-900 dark:text-blue-400"
-                  : "text-slate-600 dark:text-slate-300"
-              }`}
-            >
-              <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
-              {t.tabCustom}
-            </button>
+              <PanelLeft className="h-3.5 w-3.5" />
+            </IconButton>
+            <div className="flex items-center gap-0.5" role="tablist">
+              {(hasCanvas || (results.length === 0 && !compareResult)) && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeCenterTab === "canvas"}
+                  onClick={() => setCenterTab("canvas")}
+                  className={`h-7 cursor-pointer rounded-md px-2.5 text-[12px] ${activeCenterTab === "canvas" ? "bg-surface-3 text-fg" : "text-fg-muted hover:text-fg"}`}
+                >
+                  Canvas
+                </button>
+              )}
+              {(results.length > 0 || compareResult) && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeCenterTab === "output"}
+                  onClick={() => setCenterTab("output")}
+                  className={`h-7 cursor-pointer rounded-md px-2.5 text-[12px] ${activeCenterTab === "output" ? "bg-surface-3 text-fg" : "text-fg-muted hover:text-fg"}`}
+                >
+                  Output <span className="font-mono text-fg-subtle">{results.length}</span>
+                </button>
+              )}
+            </div>
+            <div className="ml-auto flex items-center gap-1.5">
+              {results.length > 0 && (
+                <Button
+                  size="sm"
+                  variant={outputFolder ? "primary" : "secondary"}
+                  onClick={handleSaveAll}
+                  icon={outputFolder ? <FolderDown className="h-3.5 w-3.5" aria-hidden="true" /> : <Archive className="h-3.5 w-3.5" aria-hidden="true" />}
+                  title="Ctrl+Shift+S"
+                >
+                  {outputFolder
+                    ? locale === "id"
+                      ? `Simpan semua → ${outputFolder}`
+                      : `Save all → ${outputFolder}`
+                    : results.length > 1
+                      ? t.downloadAllZip
+                      : locale === "id"
+                        ? "Simpan"
+                        : "Save"}
+                </Button>
+              )}
+              <IconButton
+                label={locale === "id" ? "Panel pengaturan ( ] )" : "Toggle inspector ( ] )"}
+                onClick={() => setShowInspector((v) => !v)}
+                active={showInspector}
+                className="hidden h-7 lg:inline-flex"
+              >
+                <PanelRight className="h-3.5 w-3.5" />
+              </IconButton>
+            </div>
           </div>
 
-          <div className="mt-4 space-y-4">
+          <div className="scroll-thin flex-1 overflow-y-auto p-3 sm:p-4">
+            {activeCenterTab === "canvas" ? (
+              files.length === 0 ? (
+                <button
+                  type="button"
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    addIncoming(e.dataTransfer.files);
+                  }}
+                  onClick={() => inputRef.current?.click()}
+                  className="flex h-full min-h-[320px] w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-line-strong text-center transition-colors hover:border-accent hover:bg-accent-soft/40"
+                >
+                  <FolderPlus className="h-7 w-7 text-fg-subtle" aria-hidden="true" />
+                  <span className="text-[14px] font-medium text-fg">
+                    {locale === "id" ? "Seret file ke sini atau klik untuk memilih" : "Drop files here or click to browse"}
+                  </span>
+                  <span className="font-mono text-[11px] text-fg-subtle">{tool.acceptedExtensions.join("  ")}</span>
+                  <span className="flex items-center gap-1 text-[11px] text-fg-subtle">
+                    <Kbd>Ctrl O</Kbd> {locale === "id" ? "pilih file" : "browse"} · <Kbd>Ctrl ↵</Kbd> {locale === "id" ? "jalankan" : "run"}
+                  </span>
+                </button>
+              ) : hasCanvas ? (
+                <div className="mx-auto max-w-3xl">
+                  {tool.slug === "watermark-pdf" && (
+              <WatermarkPlacementPreview
+                text={controls.watermarkText}
+                position={controls.watermarkPosition}
+                customX={controls.watermarkCustomX}
+                customY={controls.watermarkCustomY}
+                angle={controls.watermarkAngle}
+                opacity={controls.watermarkOpacity}
+                fontSize={controls.watermarkFontSize}
+                colorHex={controls.watermarkColorHex}
+                onDragPosition={(x, y) => {
+                  setCtrl("watermarkPosition", "custom");
+                  setCtrl("watermarkCustomX", x);
+                  setCtrl("watermarkCustomY", y);
+                }}
+              />
+                  )}
+                  {tool.slug === "reposition-pdf" && (
+              <PdfRepositionPreview
+                file={files[0] ?? null}
+                offsetXPt={controls.repoOffsetXPt}
+                offsetYPt={controls.repoOffsetYPt}
+                scalePercent={controls.repoScalePercent}
+                rotateDeg={controls.repoRotateDeg}
+                targetPageSize={controls.repoTargetPageSize}
+                orientation={controls.repoOrientation}
+                align={controls.repoAlign}
+                mirrorEvenPages={controls.repoMirrorEvenPages}
+                locale={locale}
+                onDragOffset={(nx, ny) => {
+                  setCtrl("repoOffsetXPt", nx);
+                  setCtrl("repoOffsetYPt", ny);
+                }}
+                onReset={() => {
+                  setCtrl("repoOffsetXPt", 0);
+                  setCtrl("repoOffsetYPt", 0);
+                  setCtrl("repoScalePercent", 100);
+                  setCtrl("repoRotateDeg", 0);
+                  setCtrl("repoAlign", "center");
+                  setCtrl("repoMirrorEvenPages", false);
+                }}
+              />
+                  )}
+                </div>
+              ) : (
+                <div className="flex h-full min-h-[320px] flex-col items-center justify-center gap-2 text-center">
+                  <p className="text-[13px] text-fg-muted">
+                    {files.length} {locale === "id" ? "file siap diproses" : "file(s) ready"} ·{" "}
+                    <span className="font-mono">{formatBytes(files.reduce((s, f) => s + f.size, 0))}</span>
+                  </p>
+                  <Button variant="primary" disabled={runDisabled} onClick={handleRun} shortcut="Ctrl ↵" icon={<Play className="h-3.5 w-3.5" aria-hidden="true" />}>
+                    {processing ? t.processingLabel : t.processButton}
+                  </Button>
+                </div>
+              )
+            ) : (
+              <div className="mx-auto max-w-5xl space-y-4">
+                {compareResult && <PdfCompareResultPanel result={compareResult} locale={locale} />}
+                {results.length > 0 && (
+                  <h2 className="text-[13px] font-semibold text-fg">
+                    {locale === "id" ? "Hasil Pemrosesan" : "Processed Outputs"} ({results.length})
+                  </h2>
+                )}
+              {results.map((item) => (
+                <BeforeAfterInspector
+                  key={item.id}
+                  item={item}
+                  showCompareSlider={
+                    supportsVisualCompareSlider(tool.slug) &&
+                    !(files.length > 1 && results.length === 1)
+                  }
+                  allowBgTouchUp={tool.slug === "remove-background"}
+                  strictBrowserOnly={strictBrowserOnly}
+                  onResolveBaseCutout={
+                    tool.slug === "remove-background"
+                      ? async (sourceFile) =>
+                          runHybrid(
+                            async () => {
+                              const fd = new FormData();
+                              fd.append("file", sourceFile);
+                              fd.append(
+                                "options_json",
+                                JSON.stringify({
+                                  model: controls.bgRemoveModel,
+                                  alpha_matting: controls.bgRemoveAlphaMatting,
+                                  feather_px: controls.bgRemoveFeatherPx,
+                                  bg_mode: "transparent",
+                                  output_format: "png",
+                                })
+                              );
+                              const r = await postWorkerForm(
+                                "/api/v1/image/remove-bg",
+                                fd,
+                                "base_cutout.png",
+                                sourceFile.size
+                              );
+                              return r.blob;
+                            },
+                            async () => {
+                              const r = await removeBackgroundInBrowser(sourceFile, {
+                                bgMode: "transparent",
+                                bgColorHex: "#FFFFFF",
+                                featherPx: controls.bgRemoveFeatherPx,
+                                tolerance: controls.bgRemoveTolerance,
+                                outputFormat: "png",
+                              });
+                              return r.blob;
+                            }
+                          )
+                      : undefined
+                  }
+                  onUpdateResult={(itemId, nextBlob, engineTag, alphaSnapshot) => {
+                    setResults((prev) =>
+                      prev.map((entry) => {
+                        if (entry.id !== itemId) return entry;
+                        const origBytes = entry.originalBytes || entry.originalFile.size;
+                        const outBytes = nextBlob.size;
+                        const saved = Math.max(0, origBytes - outBytes);
+                        const pct =
+                          origBytes > 0 ? Number(((saved / origBytes) * 100).toFixed(2)) : 0;
+                        return {
+                          ...entry,
+                          outputBlob: nextBlob,
+                          outputBytes: outBytes,
+                          savedPercent: pct,
+                          engineUsed: engineTag,
+                          maskAlphaSnapshot: alphaSnapshot,
+                          bgEdited: true,
+                        };
+                      })
+                    );
+                  }}
+                />
+              ))}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Inspector */}
+        <aside
+          aria-label={locale === "id" ? "Pengaturan tool" : "Tool settings"}
+          className={`min-w-0 flex-col border-line bg-surface lg:border-l ${mobilePane === "inspector" ? "flex" : "hidden"} ${showInspector ? "lg:flex" : "lg:hidden"}`}
+        >
+          <div className="border-b border-line p-2.5">
+            <div className="grid grid-cols-2 gap-0.5 rounded-md border border-line bg-surface-2 p-0.5">
+              <button
+                type="button"
+                aria-pressed={controls.presetTab === "preset"}
+                onClick={() => setCtrl("presetTab", "preset")}
+                className={`inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-[4px] text-[12px] font-medium transition-colors ${
+                  controls.presetTab === "preset" ? "bg-surface-3 text-fg shadow-[0_0_0_1px_var(--line-strong)]" : "text-fg-muted hover:text-fg"
+                }`}
+              >
+                <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                {t.tabPresets}
+              </button>
+              <button
+                type="button"
+                aria-pressed={controls.presetTab === "custom"}
+                onClick={() => setCtrl("presetTab", "custom")}
+                className={`inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-[4px] text-[12px] font-medium transition-colors ${
+                  controls.presetTab === "custom" ? "bg-surface-3 text-fg shadow-[0_0_0_1px_var(--line-strong)]" : "text-fg-muted hover:text-fg"
+                }`}
+              >
+                <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
+                {t.tabCustom}
+              </button>
+            </div>
+          </div>
+
+          <div className="inspector scroll-thin flex-1 space-y-4 overflow-y-auto p-3.5">
             {/* Compress PDF / Target Size / Compress Image / Image Converter */}
             {["compress-pdf", "target-size-pdf", "compress-image", "image-converter"].includes(tool.slug) && (
               <>
@@ -3104,21 +3410,6 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
                   </label>
                 </div>
 
-                <WatermarkPlacementPreview
-                  text={controls.watermarkText}
-                  position={controls.watermarkPosition}
-                  customX={controls.watermarkCustomX}
-                  customY={controls.watermarkCustomY}
-                  angle={controls.watermarkAngle}
-                  opacity={controls.watermarkOpacity}
-                  fontSize={controls.watermarkFontSize}
-                  colorHex={controls.watermarkColorHex}
-                  onDragPosition={(x, y) => {
-                    setCtrl("watermarkPosition", "custom");
-                    setCtrl("watermarkCustomX", x);
-                    setCtrl("watermarkCustomY", y);
-                  }}
-                />
 
                 <div className="grid grid-cols-2 gap-3">
                   <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -3635,30 +3926,6 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
 
             {tool.slug === "reposition-pdf" && (
               <div className="space-y-3">
-                <PdfRepositionPreview
-                  file={files[0] ?? null}
-                  offsetXPt={controls.repoOffsetXPt}
-                  offsetYPt={controls.repoOffsetYPt}
-                  scalePercent={controls.repoScalePercent}
-                  rotateDeg={controls.repoRotateDeg}
-                  targetPageSize={controls.repoTargetPageSize}
-                  orientation={controls.repoOrientation}
-                  align={controls.repoAlign}
-                  mirrorEvenPages={controls.repoMirrorEvenPages}
-                  locale={locale}
-                  onDragOffset={(nx, ny) => {
-                    setCtrl("repoOffsetXPt", nx);
-                    setCtrl("repoOffsetYPt", ny);
-                  }}
-                  onReset={() => {
-                    setCtrl("repoOffsetXPt", 0);
-                    setCtrl("repoOffsetYPt", 0);
-                    setCtrl("repoScalePercent", 100);
-                    setCtrl("repoRotateDeg", 0);
-                    setCtrl("repoAlign", "center");
-                    setCtrl("repoMirrorEvenPages", false);
-                  }}
-                />
 
                 <div className="grid grid-cols-2 gap-3">
                   <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -4050,11 +4317,15 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
               </div>
             )}
 
+          </div>
+
+          <div className="sticky bottom-0 border-t border-line bg-surface p-2.5">
             <button
               type="button"
-              disabled={files.length === 0 || processing || blockedByPrivacy || workerMissingForServerTool}
+              disabled={runDisabled}
               onClick={handleRun}
-              className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white transition-colors duration-200 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              title="Ctrl+Enter"
+              className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-accent px-4 text-[13px] font-semibold text-accent-fg transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
             >
               {processing ? (
                 <>
@@ -4065,109 +4336,34 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
                 <>
                   <Play className="h-4 w-4" aria-hidden="true" />
                   {t.processButton}
+                  <Kbd className="ml-1 border-white/25 bg-white/10 text-white/80">Ctrl ↵</Kbd>
                 </>
               )}
             </button>
           </div>
-        </div>
+        </aside>
       </div>
 
-      {compareResult && <PdfCompareResultPanel result={compareResult} locale={locale} />}
-
-      {/* Processed Results & Before/After Inspector */}
-      {results.length > 0 && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
-              {locale === "id" ? "Hasil Pemrosesan" : "Processed Outputs"} ({results.length})
-            </h2>
-            {results.length > 1 && (
-              <button
-                type="button"
-                onClick={handleDownloadAllZip}
-                className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-orange-600 px-4 text-sm font-semibold text-white hover:bg-orange-700"
-              >
-                <Archive className="h-4 w-4" aria-hidden="true" />
-                {t.downloadAllZip}
-              </button>
-            )}
-          </div>
-
-          <div className="space-y-4">
-            {results.map((item) => (
-              <BeforeAfterInspector
-                key={item.id}
-                item={item}
-                showCompareSlider={
-                  supportsVisualCompareSlider(tool.slug) &&
-                  !(files.length > 1 && results.length === 1)
-                }
-                allowBgTouchUp={tool.slug === "remove-background"}
-                strictBrowserOnly={strictBrowserOnly}
-                onResolveBaseCutout={
-                  tool.slug === "remove-background"
-                    ? async (sourceFile) =>
-                        runHybrid(
-                          async () => {
-                            const fd = new FormData();
-                            fd.append("file", sourceFile);
-                            fd.append(
-                              "options_json",
-                              JSON.stringify({
-                                model: controls.bgRemoveModel,
-                                alpha_matting: controls.bgRemoveAlphaMatting,
-                                feather_px: controls.bgRemoveFeatherPx,
-                                bg_mode: "transparent",
-                                output_format: "png",
-                              })
-                            );
-                            const r = await postWorkerForm(
-                              "/api/v1/image/remove-bg",
-                              fd,
-                              "base_cutout.png",
-                              sourceFile.size
-                            );
-                            return r.blob;
-                          },
-                          async () => {
-                            const r = await removeBackgroundInBrowser(sourceFile, {
-                              bgMode: "transparent",
-                              bgColorHex: "#FFFFFF",
-                              featherPx: controls.bgRemoveFeatherPx,
-                              tolerance: controls.bgRemoveTolerance,
-                              outputFormat: "png",
-                            });
-                            return r.blob;
-                          }
-                        )
-                    : undefined
-                }
-                onUpdateResult={(itemId, nextBlob, engineTag, alphaSnapshot) => {
-                  setResults((prev) =>
-                    prev.map((entry) => {
-                      if (entry.id !== itemId) return entry;
-                      const origBytes = entry.originalBytes || entry.originalFile.size;
-                      const outBytes = nextBlob.size;
-                      const saved = Math.max(0, origBytes - outBytes);
-                      const pct =
-                        origBytes > 0 ? Number(((saved / origBytes) * 100).toFixed(2)) : 0;
-                      return {
-                        ...entry,
-                        outputBlob: nextBlob,
-                        outputBytes: outBytes,
-                        savedPercent: pct,
-                        engineUsed: engineTag,
-                        maskAlphaSnapshot: alphaSnapshot,
-                        bgEdited: true,
-                      };
-                    })
-                  );
-                }}
-              />
-            ))}
-          </div>
-        </div>
-      )}
+      {/* Status bar */}
+      <div className="flex h-7 items-center gap-4 overflow-x-auto whitespace-nowrap border-t border-line bg-surface px-3 font-mono text-[10.5px] text-fg-subtle">
+        <span className="flex items-center gap-1.5">
+          <span className={`h-1.5 w-1.5 rounded-full ${processing ? "animate-pulse bg-warn" : errorMsg ? "bg-danger" : "bg-ok"}`} aria-hidden="true" />
+          {processing ? (locale === "id" ? "memproses" : "processing") : errorMsg ? "error" : locale === "id" ? "siap" : "ready"}
+        </span>
+        <span>{preferLocalEngine ? "engine: browser" : `engine: ${tool.executionMode}`}</span>
+        {results[0]?.engineUsed && <span>last: {results[0].engineUsed}</span>}
+        {lastRunMs !== null && <span>{(lastRunMs / 1000).toFixed(2)}s</span>}
+        <span>
+          {files.length} in{results.length > 0 && ` → ${results.length} out`}
+        </span>
+        {results.length > 0 && (
+          <span>
+            {formatBytes(totalIn)} → {formatBytes(totalOut)}
+          </span>
+        )}
+        <span className="ml-auto">{outputFolder ? `→ ${outputFolder}` : locale === "id" ? "→ unduhan browser" : "→ browser downloads"}</span>
+        {lastSaved && <span className="text-ok">✓ {lastSaved}</span>}
+      </div>
     </div>
   );
 }

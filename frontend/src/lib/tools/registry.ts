@@ -37,8 +37,7 @@ export const CATEGORY_META: Record<
       en: "Lossless, Strong, exact KB/MB portal limits, and ZIP/TAR batch optimization.",
       id: "Mode Basic, Strong, batas ukuran KB/MB portal, dan optimasi arsip ZIP/TAR.",
     },
-    badgeClass:
-      "bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/60 dark:text-orange-300 dark:border-orange-900",
+    badgeClass: "bg-surface-2 text-fg-muted border-line",
     iconColor: "text-orange-600 dark:text-orange-400",
   },
   "organize-edit": {
@@ -47,8 +46,7 @@ export const CATEGORY_META: Record<
       en: "Reorder, rotate, split, merge, eSign, watermark, number, crop, fill forms & upscale scans.",
       id: "Susun ulang, putar, pisah, gabung, eSign, watermark, nomor halaman, form & upscaler PDF.",
     },
-    badgeClass:
-      "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-900",
+    badgeClass: "bg-surface-2 text-fg-muted border-line",
     iconColor: "text-rose-600 dark:text-rose-400",
   },
   "to-pdf": {
@@ -57,8 +55,7 @@ export const CATEGORY_META: Record<
       en: "Turn images, Word, Excel, PowerPoint, Markdown, HTML, CSV, and JSON into structured PDFs.",
       id: "Ubah gambar, Word, Excel, PowerPoint, Markdown, HTML, CSV, dan JSON menjadi PDF rapi.",
     },
-    badgeClass:
-      "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900",
+    badgeClass: "bg-surface-2 text-fg-muted border-line",
     iconColor: "text-blue-600 dark:text-blue-400",
   },
   "from-pdf": {
@@ -67,8 +64,7 @@ export const CATEGORY_META: Record<
       en: "Convert PDFs to editable Office docs, images, Markdown, or bundle eBooks in EPUB format.",
       id: "Ubah PDF ke DOCX, Excel, PPTX, gambar, teks/Markdown, maupun konversi eBook EPUB.",
     },
-    badgeClass:
-      "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900",
+    badgeClass: "bg-surface-2 text-fg-muted border-line",
     iconColor: "text-emerald-600 dark:text-emerald-400",
   },
   "media-image": {
@@ -77,8 +73,7 @@ export const CATEGORY_META: Record<
       en: "AI Background Remover, multi-format 2x–4x Upscaler, WebP/AVIF/HEIC converter & PWA Favicons.",
       id: "Hapus background AI, Upscaler 2x–4x, konversi WebP/AVIF/HEIC, dan generator Favicon.",
     },
-    badgeClass:
-      "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-900",
+    badgeClass: "bg-surface-2 text-fg-muted border-line",
     iconColor: "text-violet-600 dark:text-violet-400",
   },
   "video-audio": {
@@ -87,8 +82,7 @@ export const CATEGORY_META: Record<
       en: "Transcode MP4/WebM/MOV, create optimized GIF clips, extract tracks, and upsample audio.",
       id: "Konversi MP4/WebM/MOV, buat klip GIF animasi, ekstrak audio, dan tingkatkan bitrate.",
     },
-    badgeClass:
-      "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-900",
+    badgeClass: "bg-surface-2 text-fg-muted border-line",
     iconColor: "text-indigo-600 dark:text-indigo-400",
   },
   "security-ocr": {
@@ -97,8 +91,7 @@ export const CATEGORY_META: Record<
       en: "Searchable OCR, AES-256 PDF locking/unlocking, metadata privacy scrubber & visual diffing.",
       id: "OCR teks/PDF, enkripsi/buka kunci AES-256, penghapus metadata & bandingkan revisi PDF.",
     },
-    badgeClass:
-      "bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-900",
+    badgeClass: "bg-surface-2 text-fg-muted border-line",
     iconColor: "text-teal-600 dark:text-teal-400",
   },
 };
@@ -130,8 +123,7 @@ export const POPULAR_GROUP_META = {
     en: "Most frequently used PDF, compression, conversion & AI tools for quick daily access.",
     id: "Fitur PDF, kompresi, konversi & AI yang paling sering digunakan untuk akses cepat.",
   },
-  badgeClass:
-    "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900",
+  badgeClass: "bg-surface-2 text-fg-muted border-line",
   iconColor: "text-amber-600 dark:text-amber-400",
 } as const;
 

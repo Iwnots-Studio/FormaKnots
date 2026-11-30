@@ -27,7 +27,7 @@ export function OutputFolderChip() {
   const { locale } = useAppPrefs();
   const label = useOutputFolder();
   const [supported, setSupported] = useState(false);
-  useEffect(() => setSupported(canPickOutputFolder()), []);
+  useEffect(() => queueMicrotask(() => setSupported(canPickOutputFolder())), []);
   if (!supported) return null;
 
   const id = locale === "id";

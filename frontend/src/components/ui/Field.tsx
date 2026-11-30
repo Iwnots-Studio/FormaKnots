@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode, type SelectHTMLAttributes } from "react";
+import { useId, useRef, useState, type ReactNode, type SelectHTMLAttributes } from "react";
 import { fmt, parseLength, type Unit } from "@/lib/print/units";
 
 const FIELD =
@@ -44,23 +44,18 @@ export function NumberField({
 }) {
   const autoId = useId();
   const fieldId = id ?? autoId;
-  const [draft, setDraft] = useState(fmt(value, decimals));
-  const [editing, setEditing] = useState(false);
+  // While focused the raw text is kept; otherwise the field always shows the committed value.
+  const [draft, setDraft] = useState<string | null>(null);
   const drag = useRef<{ x: number; v: number } | null>(null);
-
-  useEffect(() => {
-    if (!editing) setDraft(fmt(value, decimals));
-  }, [value, decimals, editing]);
 
   const clamp = (v: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v));
   const commit = (v: number) => onChange(Number(clamp(v).toFixed(decimals)));
 
   const commitDraft = () => {
-    setEditing(false);
     const lengthUnit = unit === "mm" || unit === "pt" || unit === "in" || unit === "cm" ? unit : "pt";
-    const parsed = parseLength(draft, lengthUnit);
-    if (parsed === null) setDraft(fmt(value, decimals));
-    else commit(parsed);
+    const parsed = draft === null ? null : parseLength(draft, lengthUnit);
+    setDraft(null);
+    if (parsed !== null) commit(parsed);
   };
 
   return (
@@ -87,8 +82,8 @@ export function NumberField({
           id={fieldId}
           inputMode="decimal"
           className={`${FIELD} font-mono ${unit ? "pr-8" : ""}`}
-          value={draft}
-          onFocus={() => setEditing(true)}
+          value={draft ?? fmt(value, decimals)}
+          onFocus={() => setDraft(fmt(value, decimals))}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commitDraft}
           onKeyDown={(e) => {
