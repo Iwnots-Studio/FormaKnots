@@ -182,8 +182,8 @@ describe("Grouped Dashboard Registry & Expanded Pipeline Catalog", () => {
     expect(browserOnlyPopular.every((t) => t.executionMode !== "server")).toBe(true);
   });
 
-  it("exposes all 23 modular operations and 5 recipes in Pipeline Builder", () => {
-    expect(PIPELINE_STEP_CATALOG).toHaveLength(23);
+  it("exposes all 24 modular operations and 5 recipes in Pipeline Builder", () => {
+    expect(PIPELINE_STEP_CATALOG).toHaveLength(24);
     expect(PIPELINE_RECIPES.length).toBeGreaterThanOrEqual(5);
   });
 

@@ -30,9 +30,10 @@ import { InspectorSection, NumberField, Segmented, Select, Toggle } from "@/comp
 import { CustomPresetManager } from "@/components/workspace/CustomPresetManager";
 import { useOutputFolder } from "@/components/layout/OutputFolderChip";
 import { SheetPreview, type PreviewToggles } from "./SheetPreview";
-import { DEFAULT_SPEC, planJob, type FoldPreset, type PrintMode, type PrintSpec } from "@/lib/print/plan";
-import { pageFrames, prepareSources, renderPlan, type PreparedSources } from "@/lib/print/render";
-import { DEFAULT_COMBINE, PRINT_TEMPLATES, applyTemplate, preflight, type CombineOptions, type PageFrame } from "@/lib/print/extras";
+import { DEFAULT_SPEC, planJob, type FoldPreset, type PrintSpec } from "@/lib/print/plan";
+import { pageFrames, prepareSources, renderPlan, toWorkerPlan, type PreparedSources } from "@/lib/print/render";
+import { postWorkerForm } from "@/lib/api/client";
+import { DEFAULT_COMBINE, PRINT_TEMPLATES, applyTemplate, preflight, specForTask, type CombineOptions, type PageFrame, type PrintTask } from "@/lib/print/extras";
 import { PAPER_SIZES, fmt, fromPt } from "@/lib/print/units";
 import { renderPdfPageFromDoc } from "@/lib/tools/previewMedia";
 import { formatBytes } from "@/lib/tools/autoDetect";
@@ -40,8 +41,6 @@ import { saveExportedBlob } from "@/lib/platform/runtime";
 import { addHistoryEntry } from "@/lib/storage/historyDb";
 import { buildShareableConfigUrl, decodeShareConfig } from "@/lib/tools/shareConfig";
 import { formatUserFriendlyError } from "@/lib/errors/humanizeError";
-
-export type PrintTask = "nup" | "step" | "booklet" | "cutstack" | "tile" | "marks" | "fold" | "boxes" | "combine";
 
 const TASKS: { id: PrintTask; icon: typeof Printer; en: string; idn: string; hint: { en: string; id: string } }[] = [
   { id: "nup", icon: LayoutGrid, en: "Auto Layout (N-up)", idn: "Tata Letak Otomatis (N-up)", hint: { en: "Fit many pages per sheet", id: "Banyak halaman per lembar" } },
@@ -54,40 +53,6 @@ const TASKS: { id: PrintTask; icon: typeof Printer; en: string; idn: string; hin
   { id: "boxes", icon: Frame, en: "Page Boxes & Size", idn: "Kotak Halaman & Ukuran", hint: { en: "Trim/Bleed box, scale, normalise", id: "TrimBox/BleedBox, skala" } },
   { id: "combine", icon: Combine, en: "Combine+", idn: "Gabung+", hint: { en: "Merge, collate duplex scans", id: "Gabung, kolasi scan bolak-balik" } },
 ];
-
-const TASK_MODE: Record<PrintTask, PrintMode> = {
-  nup: "nup",
-  step: "step",
-  booklet: "booklet",
-  cutstack: "cutstack",
-  tile: "tile",
-  marks: "single",
-  fold: "single",
-  boxes: "single",
-  combine: "single",
-};
-
-/** Defaults applied when switching task, so each one starts from something sensible. */
-function specForTask(task: PrintTask, prev: PrintSpec): PrintSpec {
-  const mode = TASK_MODE[task];
-  const noMarks = { ...prev.marks, crop: false, registration: false, colorBar: false, slug: false };
-  switch (task) {
-    case "booklet":
-      return { ...prev, mode, scaling: "fit", sheet: { ...prev.sheet, size: prev.sheet.size === "auto" ? "A4" : prev.sheet.size } };
-    case "tile":
-      return { ...prev, mode, sheet: { ...prev.sheet, size: prev.sheet.size === "auto" ? "A4" : prev.sheet.size } };
-    case "marks":
-      return { ...prev, mode, sheet: { ...prev.sheet, size: "auto" }, marks: { ...prev.marks, crop: true }, fold: { ...prev.fold, preset: "none" } };
-    case "fold":
-      return { ...prev, mode, sheet: { ...prev.sheet, size: "auto" }, fold: { ...prev.fold, preset: prev.fold.preset === "none" ? "trifold" : prev.fold.preset } };
-    case "boxes":
-      return { ...prev, mode, sheet: { ...prev.sheet, size: "auto" }, marginMm: 0, marks: noMarks, fold: { ...prev.fold, preset: "none" } };
-    case "combine":
-      return { ...prev, mode, sheet: { ...prev.sheet, size: "auto" }, marginMm: 0, scaling: "actual", marks: noMarks, bleed: { mm: 0, generate: "none" }, fold: { ...prev.fold, preset: "none" } };
-    default:
-      return { ...prev, mode, sheet: { ...prev.sheet, size: prev.sheet.size === "auto" ? "A4" : prev.sheet.size } };
-  }
-}
 
 const WARN: Record<string, { en: string; id: string }> = {
   "mixed-sizes": { en: "Pages have different sizes", id: "Ukuran halaman berbeda-beda" },
@@ -108,7 +73,7 @@ const parseList = (v: string) =>
     .filter((n) => Number.isFinite(n) && n > 0);
 
 export function PrintStudio() {
-  const { locale } = useAppPrefs();
+  const { locale, workerAvailable, strictBrowserOnly } = useAppPrefs();
   const L = (en: string, id: string) => (locale === "id" ? id : en);
   const outputFolder = useOutputFolder();
 
@@ -252,9 +217,31 @@ export function PrintStudio() {
     setError(null);
     try {
       const t0 = performance.now();
-      const bytes = await renderPlan(plan, prepared.doc, { title: `${baseName} — ${task}` });
-      const blob = new Blob([bytes.slice().buffer], { type: "application/pdf" });
       const name = `${baseName}_${task}.pdf`;
+      const canUseWorker = workerAvailable && !strictBrowserOnly;
+      // Worker fallback: it only draws the plan computed here, so output matches the proof.
+      const viaWorker = async () => {
+        const fd = new FormData();
+        fd.append("file", new Blob([prepared.bytes.slice().buffer], { type: "application/pdf" }), "prepared.pdf");
+        fd.append("plan_json", JSON.stringify(toWorkerPlan(plan, frames)));
+        return (await postWorkerForm("/api/v1/pdf/render-plan", fd, name, prepared.bytes.byteLength)).blob;
+      };
+      let blob: Blob;
+      let engine = "browser";
+      // shortcut: 150 MB is a rough pdf-lib memory ceiling; tune if browsers choke earlier.
+      if (canUseWorker && prepared.bytes.byteLength > 150 * 1024 * 1024) {
+        blob = await viaWorker();
+        engine = "worker";
+      } else {
+        try {
+          const bytes = await renderPlan(plan, prepared.doc, { title: `${baseName} — ${task}` });
+          blob = new Blob([bytes.slice().buffer], { type: "application/pdf" });
+        } catch (err) {
+          if (!canUseWorker) throw err;
+          blob = await viaWorker();
+          engine = "worker";
+        }
+      }
       const outcome = await saveExportedBlob(blob, name);
       const inBytes = files.reduce((s, f) => s + f.size, 0);
       void addHistoryEntry({
@@ -263,11 +250,11 @@ export function PrintStudio() {
         fileName: name,
         originalBytes: inBytes,
         outputBytes: blob.size,
-        executionMode: "browser",
-        engineUsed: "browser-pdf-lib-imposition",
+        executionMode: engine === "worker" ? "server" : "browser",
+        engineUsed: engine === "worker" ? "fastapi-pymupdf-imposition" : "browser-pdf-lib-imposition",
         blob,
       }).catch(() => undefined);
-      setExportInfo(`${outcome === "saved" ? "✓" : "↓"} ${name} · ${formatBytes(blob.size)} · ${((performance.now() - t0) / 1000).toFixed(2)}s`);
+      setExportInfo(`${outcome === "saved" ? "✓" : "↓"} ${name} · ${formatBytes(blob.size)} · ${engine} · ${((performance.now() - t0) / 1000).toFixed(2)}s`);
     } catch (err) {
       setError(formatUserFriendlyError(err, locale, "pdf"));
     } finally {

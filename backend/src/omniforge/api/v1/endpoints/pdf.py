@@ -19,6 +19,7 @@ from omniforge.schemas import (
     PdfRepositionOptions,
     PdfUpscaleOptions,
     PdfWatermarkOptions,
+    PrintPlan,
 )
 from omniforge.services.pdf_service import (
     add_page_numbers,
@@ -39,6 +40,7 @@ from omniforge.services.pdf_service import (
     upscale_pdf,
     watermark_pdf,
 )
+from omniforge.services.print_service import render_plan
 from omniforge.services.storage import job_workspace, save_upload
 
 router = APIRouter(prefix="/pdf", tags=["pdf"])
@@ -334,6 +336,24 @@ async def layout_pdf_endpoint(
         src = await save_upload(file, ws, "input.pdf")
         out = ws / f"{src.stem}_layout.pdf"
         crop_and_nup_pdf(src, out, opts)
+        return _binary_response(out.read_bytes(), out.name, "application/pdf")
+
+
+@router.post("/render-plan")
+async def render_plan_endpoint(
+    file: Annotated[UploadFile, File(...)],
+    plan_json: Annotated[str, Form()],
+) -> Response:
+    """Render a Print Studio imposition plan (computed in the browser) onto new sheets."""
+    try:
+        plan = PrintPlan.model_validate_json(plan_json)
+    except Exception as exc:
+        raise ValidationError(f"Invalid print plan: {exc}") from exc
+
+    with job_workspace("pdf_render_plan") as ws:
+        src = await save_upload(file, ws, "input.pdf")
+        out = ws / f"{src.stem}_imposed.pdf"
+        render_plan(src, out, plan)
         return _binary_response(out.read_bytes(), out.name, "application/pdf")
 
 

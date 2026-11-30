@@ -1,6 +1,6 @@
 /** Combine+, preflight and templates for the Print Studio (browser, pdf-lib). */
 import { PDFDict, PDFDocument, PDFName, type PDFPage } from "pdf-lib";
-import { DEFAULT_SPEC, type PrintSpec } from "./plan";
+import { DEFAULT_SPEC, type PrintMode, type PrintSpec } from "./plan";
 import { fromPt, mm } from "./units";
 
 export interface CombineOptions {
@@ -170,3 +170,40 @@ export function applyTemplate(base: PrintSpec, partial: Partial<PrintSpec>): Pri
   }
   return out;
 }
+
+export type PrintTask = "nup" | "step" | "booklet" | "cutstack" | "tile" | "marks" | "fold" | "boxes" | "combine";
+
+export const TASK_MODE: Record<PrintTask, PrintMode> = {
+  nup: "nup",
+  step: "step",
+  booklet: "booklet",
+  cutstack: "cutstack",
+  tile: "tile",
+  marks: "single",
+  fold: "single",
+  boxes: "single",
+  combine: "single",
+};
+
+/** Defaults applied when switching task, so each one starts from something sensible. */
+export function specForTask(task: PrintTask, prev: PrintSpec): PrintSpec {
+  const mode = TASK_MODE[task];
+  const noMarks = { ...prev.marks, crop: false, registration: false, colorBar: false, slug: false };
+  switch (task) {
+    case "booklet":
+      return { ...prev, mode, scaling: "fit", sheet: { ...prev.sheet, size: prev.sheet.size === "auto" ? "A4" : prev.sheet.size } };
+    case "tile":
+      return { ...prev, mode, sheet: { ...prev.sheet, size: prev.sheet.size === "auto" ? "A4" : prev.sheet.size } };
+    case "marks":
+      return { ...prev, mode, sheet: { ...prev.sheet, size: "auto" }, marks: { ...prev.marks, crop: true }, fold: { ...prev.fold, preset: "none" } };
+    case "fold":
+      return { ...prev, mode, sheet: { ...prev.sheet, size: "auto" }, fold: { ...prev.fold, preset: prev.fold.preset === "none" ? "trifold" : prev.fold.preset } };
+    case "boxes":
+      return { ...prev, mode, sheet: { ...prev.sheet, size: "auto" }, marginMm: 0, marks: noMarks, fold: { ...prev.fold, preset: "none" } };
+    case "combine":
+      return { ...prev, mode, sheet: { ...prev.sheet, size: "auto" }, marginMm: 0, scaling: "actual", marks: noMarks, bleed: { mm: 0, generate: "none" }, fold: { ...prev.fold, preset: "none" } };
+    default:
+      return { ...prev, mode, sheet: { ...prev.sheet, size: prev.sheet.size === "auto" ? "A4" : prev.sheet.size } };
+  }
+}
+

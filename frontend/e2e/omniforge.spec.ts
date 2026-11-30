@@ -588,7 +588,7 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
     expect(afterZoomW).toBeGreaterThan(beforeZoomW + 30);
   });
 
-  test("Dashboard displays Popular + 8 category sections and Pipeline Builder exposes 23 grouped steps + recipes", async ({
+  test("Dashboard displays Popular + 8 category sections and Pipeline Builder exposes 24 grouped steps + recipes", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -612,7 +612,7 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
     await expect(page.getByText(/Video to Animated GIF|Video ke GIF Animasi/i)).toBeVisible();
 
     await page.goto("/pipeline");
-    await expect(page.getByText(/23 (Operasi Tersedia|Modular Operations)/i)).toBeVisible();
+    await expect(page.getByText(/24 (Operasi Tersedia|Modular Operations)/i)).toBeVisible();
     await page.getByRole("button", { name: /PDF -> Numbers \+ 2-Up|PDF -> Nomor \+ 2-Up/i }).click();
     await expect(page.getByText("Pipeline Steps (3)")).toBeVisible();
 

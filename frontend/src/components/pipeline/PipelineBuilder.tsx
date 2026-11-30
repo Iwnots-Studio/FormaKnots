@@ -235,7 +235,8 @@ export function PipelineBuilder() {
       const totalIn = files.reduce((s, f) => s + f.size, 0);
       let res: WorkerProcessedResult;
 
-      if (preferLocalEngine) {
+      // Print imposition runs in the browser only (the worker renders plans, not specs).
+      if (preferLocalEngine || steps.some((s) => s.operation === "print_impose")) {
         res = await executeLocal();
       } else {
         const fd = new FormData();

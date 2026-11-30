@@ -168,3 +168,14 @@ describe("renderer", () => {
     expect(prepared.pages[0].w).toBeGreaterThan(prepared.pages[0].h);
   });
 });
+
+describe("pipeline print step", () => {
+  it("imposes a booklet inside the browser pipeline", async () => {
+    const { runPipelineInBrowser } = await import("@/lib/client-engines/pipelineClient");
+    const file = new File([(await samplePdf(4)).slice().buffer], "zine.pdf", { type: "application/pdf" });
+    const res = await runPipelineInBrowser([file], [{ id: "s1", operation: "print_impose", params: { task: "booklet", sheet: "A4", bleed_mm: 0, crop_marks: false } }]);
+    const out = await PDFDocument.load(await res.blob.arrayBuffer());
+    expect(out.getPageCount()).toBe(2); // 4 pages -> 1 sheet front + back
+    expect(res.filename).toMatch(/booklet\.pdf$/);
+  });
+});

@@ -245,3 +245,29 @@ export async function renderPlan(plan: Plan, src: PDFDocument, meta?: { title?: 
   }
   return out.save();
 }
+
+/** Plan in the worker's wire format: clips become absolute displayed crop-relative rects. */
+export function toWorkerPlan(plan: Plan, frames: PageFrame[]) {
+  return {
+    sheets: plan.sheets.map((s) => ({
+      w: s.w,
+      h: s.h,
+      placements: s.placements
+        .filter((p) => p.src >= 0)
+        .map((p) => ({
+          src: p.src,
+          clip: { x: frames[p.src].trimX + p.srcRect.x, y: frames[p.src].trimY + p.srcRect.y, w: p.srcRect.w, h: p.srcRect.h },
+          dest: p.dest,
+          rotate: p.rotate,
+        })),
+      marks: s.marks.map((m) => {
+        if (m.kind === "line") return { kind: m.kind, x: m.x1, y: m.y1, x2: m.x2, y2: m.y2, width: m.width, dash: m.dash ?? [] };
+        if (m.kind === "target") return { kind: m.kind, x: m.x, y: m.y, r: m.r };
+        if (m.kind === "patch") return { kind: m.kind, x: m.x, y: m.y, w: m.w, h: m.h, cmyk: m.cmyk };
+        return { kind: m.kind, x: m.x, y: m.y, size: m.size, text: m.text.slice(0, 200) };
+      }),
+      trim_box: s.trimBox ?? null,
+      bleed_box: s.bleedBox ?? null,
+    })),
+  };
+}
