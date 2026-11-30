@@ -1,0 +1,166 @@
+# Changelog
+
+## [0.2.9] - 2026-11-30
+
+### Changed
+- **Project Rebrand (`OmniForge` → `FormaKnot by IWNOTS`)**:
+  - Renamed the project across the entire codebase to **FormaKnot** with attribution to **IWNOTS** *(Innovative Web and Network Oriented Technology Studio)* while preserving all 40 tools, hybrid browser/worker processing pipelines, and internal Python module import paths (`src/omniforge/`).
+  - Updated Navbar, Footer, SEO metadata/JSON-LD, `/compare/formaknot-vs-smallpdf` route (removing legacy `/compare/omniforge-vs-smallpdf`), `sitemap.ts`, `manifest.webmanifest`, `sw.js`, `CommandPalette.tsx` (`formaknot:open-command-palette`), IndexedDB/localStorage keys (`formaknot_*`), downloadable archive/PDF filenames (`formaknot_merged.pdf`, `formaknot_bundle.zip`, `formaknot_favicon_pack.zip`), PDF producer metadata (`FormaKnot by IWNOTS`), FastAPI settings (`FORMAKNOT_*`, `FormaKnot API by IWNOTS`), Docker/env templates, tests, and documentation.
+
+### Verified
+- `ruff check src tests`: `All checks passed!`
+- `mypy src`: `Success: no issues found in 38 source files`
+- `pytest -v`: `23 passed, 2 warnings in 24.90s`
+- `npm test` (Vitest): `16 passed`
+- `npm run lint` (ESLint): `0 errors, 0 warnings`
+- `npm run build` (Next.js 16.4.6 Turbopack): `49` static/SSG routes built cleanly (`/compare/formaknot-vs-smallpdf` included)
+- `npx playwright test`: `11 passed (13.8s)` (including live homepage `FormaKnot` + `by IWNOTS` branding checks and updated screenshots)
+
+## [0.2.8] - 2026-11-30
+
+### Added & Changed
+- **PDF Reposition & Margin Alignment Tool (`/tools/reposition-pdf`, `PdfRepositionPreview.tsx`, `pdfClient.ts`, `pdf_service.py`)**:
+  - Added `/tools/reposition-pdf` (**40** tools in registry, **49** static/SSG routes) with hybrid Browser (`repositionPdfInBrowser`) + FastAPI Worker (`POST /api/v1/pdf/reposition`) execution and composable `reposition_pdf` pipeline step (**23** pipeline operations).
+  - Interactive drag-to-shift sheet canvas displaying real rendered PDF pages over paper grids with live X/Y offsets (`-600..+600 pt`), scaling (`25%–200%`), clockwise rotation (`0°/90°/180°/270°`), target paper fitting (`Original`/`A4`/`Letter`/`Legal`), portrait/landscape orientation, alignment anchors (`Center`, `Top-Left`, `Top-Right`, `Bottom-Left`, `Bottom-Right`), `Mirror Even Pages` duplex binding gutter, `Preset Margin Jilid (+36pt)`, and page-range filtering.
+- **PDF Studio Drag-and-Drop Page Reordering (`PdfStudioWorkspace.tsx`)**:
+  - Added HTML5 drag-and-drop page card reordering, `Reverse Order` (`Balik Urutan`), and `Clone page` buttons in `/studio`.
+
+### Verified
+- `ruff check src tests`: `All checks passed!`
+- `mypy src`: `Success: no issues found in 38 source files`
+- `pytest -v`: `23 passed, 2 warnings in 29.63s`
+- `npm test` (Vitest): `16 passed`
+- `npm run lint` (ESLint): `0 errors, 0 warnings`
+- `npm run build` (Next.js 16.4.6 Turbopack): `49` routes compiled cleanly
+- `npx playwright test --reporter=list`: `11 passed (15.0s)`
+
+## [0.2.7] - 2026-11-30
+
+### Added & Changed
+- **All-Slides Multi-Page PDF Reviewer (`PdfSlidesPreviewStage.tsx`, `previewMedia.ts`, `BeforeAfterInspector.tsx`, `PipelineBuilder.tsx`, `PdfStudioWorkspace.tsx`)**:
+  - Replaced single-page PDF preview rendering with progressive all-slide PDF viewing across Tool Result Review, Workflow Pipeline output, and Exported Studio PDFs (`Slide #1..#N` navigation, clickable right-hand slide selector strip, and `Semua Slide (N)` grid toggle).
+- **Context-Aware Before/After Slider Gating (`supportsVisualCompareSlider`, `BeforeAfterInspector.tsx`, `ToolWorkspace.tsx`)**:
+  - Automatically hides the `"Asli -> Hasil"` split comparison slider on PDF merges and workflows without meaningful pixel-for-pixel diffs (`merge-pdf`, `compress-pdf`, `target-size-pdf`, `split-pdf`, `organize-pdf`, `images-to-pdf`, `protect-pdf`, `unlock-pdf`, `doc-to-pdf`, `pipeline`), showing clean `Pratinjau Hasil` review instead while preserving split comparison on visual workflows (`compress-image`, `universal-upscaler`, `remove-background`, `upscale-pdf`, `watermark-pdf`).
+- **Proportional Tall Preview Sections (`ZoomablePreviewFrame.tsx`, `BeforeAfterInspector.tsx`, `PipelineBuilder.tsx`, `PdfStudioWorkspace.tsx`, `BgMaskEditor.tsx`, `ToolSpecialResults.tsx`)**:
+  - Enlarged stage bounds up to `920×740 px` (`1100×860` on Expand) so portrait A4 documents and tall images render full-height without vertical flattening (`gepeng`) inside wide cards.
+
+### Verified
+- `npm test` (Vitest): `15 passed`
+- `npm run lint` (ESLint): `0 errors, 0 warnings`
+- `npm run build` (Next.js 16.4.6 Turbopack): `48` routes compiled cleanly
+- `npx playwright test --reporter=list`: `10 passed (12.4s)`
+
+## [0.2.6] - 2026-11-30
+
+### Added & Changed
+- **Remove BG Interactive Magic Restore & Magic Remove Studio (`bgMaskRefine.ts`, `BgMaskEditor.tsx`, `BeforeAfterInspector.tsx`, `ToolWorkspace.tsx`)**:
+  - Added `Magic Restore / Hapus` editor directly inside Background Remover result cards (`BeforeAfterInspector`), preserving aspect-fitted framing, `100%–500%` zoom, drag-pan, and live `Intip Asli (Ghost)` original overlay (`0%/35%/65%`) so users can accurately point/brush onto erased or missed areas on the output image.
+  - Added 5 interactive tools (`Magic Restore`, `Magic Remove`, `Brush Restore`, `Brush Remove`, `Pan`) with adjustable `Brush Radius` (`4–80px`), `Magic Tolerance` (`8–85`), `Edge Softness` (`0–4px`), floating scaled cursor ring, `20`-step Undo/Redo + Reset, lazy transparent cutout extraction for `solid`/`blur`/`jpg` results, and instant result sync (`Unduh` & `Unduh Semua (.zip)`).
+- **Backend Mask & GrabCut Edge Snap (`POST /api/v1/image/refine-bg`, `schemas.py`, `bg_remover.py`, `image.py`)**:
+  - Added `ImageBgRefineOptions` and `refine_background` supporting `apply_mask` compositing and `grabcut_snap` OpenCV GrabCut contour snapping guided by user restore (`keep_mask_file`) and erase (`erase_mask_file`) hints.
+
+### Verified
+- `ruff check src tests`: `All checks passed!`
+- `mypy src`: `Success: no issues found in 38 source files`
+- `pytest -v`: `22 passed, 2 warnings in 28.56s`
+- `npm test` (Vitest): `14 passed`
+- `npm run lint` (ESLint): `0 errors, 0 warnings`
+- `npm run build` (Next.js 16.4.6 Turbopack): `48` routes compiled cleanly
+- `npx playwright test --reporter=list`: `10 passed (11.3s)`
+
+## [0.2.5] - 2026-11-29
+
+### Added & Changed
+- **Expanded 22-Operation Workflow Pipeline (`schemas.py`, `pipeline_service.py`, `pipelineCatalog.ts`, `PipelineStepParams.tsx`, `PipelineBuilder.tsx`)**:
+  - Doubled pipeline capabilities from `11` to **22** composable steps (`merge_pdf`, `split_pdf`, `organize_pdf`, `compress_pdf`, `upscale_pdf`, `watermark_pdf`, `page_numbers_pdf`, `pdf_layout`, `protect_pdf`, `unlock_pdf`, `images_to_pdf`, `to_pdf`, `convert_document`, `pdf_to_images`, `ocr_extract`, `remove_background`, `convert_image`, `generate_favicon`, `process_media`, `strip_metadata`, `optimize_archive`, `pack_archive`).
+  - Added `All (22)`, `PDF Tools (10)`, `Convert & OCR (5)`, `Image & AI (3)`, and `Media & Archive (4)` category filter tabs, **5 curated 1-click starter recipes**, inline per-step parameter editors, and file/step Clear controls.
+- **Reorganized 7-Section Dashboard (`registry.ts`, `ToolCategoryGrid.tsx`)**:
+  - Split `video-audio` out from `media-image`, defined explicit `CATEGORY_ORDER` and localized category subtitles, and sorted all **39** tools across **7** workflow-priority groups: `compress` (6), `organize-edit` (8), `to-pdf` (6), `from-pdf` (6), `media-image` (4), `video-audio` (4), and `security-ocr` (5).
+  - Rendered titled grouped sections (`data-category-section`) with count badges in the default `All Categories` view and `(N)` counts on filter pills.
+
+### Fixed
+- **Rotated PDF Crop/N-Up Imposition (`pdf_service.py`)**: Updated `crop_and_nup_pdf` to skip `set_cropbox` when margins are zero and map visible coordinates via `page.derotation_matrix` clamped inside `page.mediabox`, eliminating `ValueError: CropBox not in MediaBox` after `organize_pdf` rotation steps.
+
+### Verified
+- `ruff check src tests`: `All checks passed!`
+- `mypy src`: `Success: no issues found in 38 source files`
+- `pytest -v`: `21 passed, 2 warnings in 26.46s`
+- `npm test` (Vitest): `13 passed`
+- `npm run lint` (ESLint): `0 errors, 0 warnings`
+- `npm run build` (Next.js 16.4.6 Turbopack): `48` routes compiled cleanly
+- `npx playwright test --reporter=list`: `9 passed (12.7s)`
+
+## [0.2.4] - 2026-11-29
+
+### Added & Changed
+- **Aspect-Fitted Result Previews + Interactive Zoom & Pan (`ZoomablePreviewFrame.tsx`, `previewMedia.ts`, `BeforeAfterInspector.tsx`, `ToolSpecialResults.tsx`, `PdfStudioWorkspace.tsx`, `PipelineBuilder.tsx`)**:
+  - Replaced full-width fixed-height (`h-64 w-full`) preview boxes in `BeforeAfterInspector` and visual diff cards with `ZoomablePreviewStage` + `computeFittedBox`, sizing every preview frame tightly to its output orientation and natural aspect ratio (`Portrait`, `Landscape`, `Square`) without wasted margins or letterbox voids, while showing exact dimension badges (`e.g. 120×240 → 240×480 px`).
+  - Added `100%–500%` Zoom In/Out buttons, double-click zoom toggle, wheel zoom, Expand/Compact toggle, Reset, and boundary-clamped pointer drag-to-pan across Before/After image/PDF comparisons, Compare Two PDFs diff panels, Pipeline outputs, and exported Studio PDFs, plus compact `<video>` / `<audio>` players for media results.
+  - Added `75%–250%` Canvas Zoom & scrollable pan viewport to Interactive PDF Studio (`/studio`) with zoom-scaled overlay font sizes (`previewScale`).
+
+## [0.2.3] - 2026-11-29
+
+### Added & Changed
+- **Per-File Batch & Global Operation Progress Bars (`OperationProgressBar.tsx`, `client.ts`, `ToolWorkspace.tsx`, `PdfStudioWorkspace.tsx`, `PipelineBuilder.tsx`)**:
+  - Added `InlineFileProgress` right beside each queued batch file row (`Antrean / Unggah % / Proses % / Selesai 100%`) and `OperationProgressBanner` across Tool Workspaces, PDF Studio loading/export, and Workflow Pipeline execution, backed by XHR upload/processing progress callbacks and SSE/Canvas/WASM progress listeners.
+- **AI Background Remover (`bg_remover.py`, `imageClient.ts`, `BeforeAfterInspector.tsx`, `/tools/remove-background`)**:
+  - Added `/tools/remove-background` (`39` registered tools, `48` Next.js routes), `POST /api/v1/image/remove-bg`, and Pipeline step `remove_background` using `rembg` ONNX models (`u2netp`, `u2net`, `isnet-anime`, `isnet-general-use`, `silueta`) with offline OpenCV GrabCut fallback plus Browser-Only Canvas chroma matte (`removeBackgroundInBrowser`).
+  - Supports transparent PNG/WebP cutouts, solid backdrop fills (including passport presets & color picker), portrait bokeh blur replacement, edge feathering, alpha matting polish, and CSS checkerboard previews in `BeforeAfterInspector.tsx`.
+
+## [0.2.2] - 2026-11-29
+
+### Added & Changed
+- **Interactive PDF Studio Editing (`StudioCanvasOverlays.tsx`, `PdfStudioWorkspace.tsx`, `SignaturePadModal.tsx`)**:
+  - Added free drag-to-move (plus Arrow-key nudge), corner resize (proportionally scaling text font size and frame width without clipping), top circular drag-to-rotate knob (`-180°` to `180°`), double-click inline text editing, and a persistent **Select / Edit** inspector bar with live text/size/color controls, `-15°/+15°/+90°/0°` quick rotation buttons, slider, `W%`, `Duplicate`, `Swap Stamp`, and `Delete`.
+  - Upgraded `SignaturePadModal.tsx` with selectable pen stroke width (`2/3/5/8px`), custom `<input type="color">` ink picker, and multi-stroke Undo history.
+- **Interactive Watermark Canvas & Synchronized Export (`WatermarkPlacementPreview.tsx`, `pdfClient.ts`, `pdf_service.py`, `schemas.py`)**:
+  - Added draggable A4 placement preview (`WatermarkPlacementPreview.tsx`) for `/tools/watermark-pdf` mapping directly to `"custom"` `(customX, customY)` coordinates with live `-180..180°` rotation, size, opacity, color, and page range controls always expanded.
+  - Synchronized clockwise screen rotation math across Browser `pdf-lib` (`centerRotatedOrigin`, `degrees(-rotateDeg)`) and Backend `PyMuPDF` (`fitz.Matrix(-angle)`) + Pillow (`Image.rotate(-deg, expand=True)`).
+- **Image Custom Rotate & Pipeline Step Editors (`ToolWorkspace.tsx`, `PipelineBuilder.tsx`)**:
+  - Exposed arbitrary `rotateDeg` (`0–359°`) and `keepAspectRatio` controls on image processing workspaces and inline editable controls on `watermark_pdf`, `upscale_pdf`, and `convert_image` steps in `/pipeline`.
+
+## [0.2.1] - 2026-11-29
+
+### Added
+- **Cross-Format Upscaler Suite (`upscaler.py`, `imageClient.ts`, `mediaClient.ts`, `ToolWorkspace.tsx`)**:
+  - Added dedicated `/tools/universal-upscaler` and `/tools/upscale-pdf` (`POST /api/v1/pdf/upscale`, `38` total registered tools, `47` compiled Next.js static/SSG routes).
+  - Images (`JPG`/`PNG`/`WebP`/`AVIF`/`TIFF`/`BMP`): OpenCV 5.1 (`cv2.INTER_LANCZOS4` + unsharp sharpening, `fastNlMeansDenoisingColored` denoise mode, or `NEAREST` pixel-art mode) on backend and multi-pass high-quality Canvas + 3x3 unsharp kernel in Browser-Only Mode.
+  - Video & GIF (`MP4`/`WebM`/`MOV`/`MKV`/`GIF`): `1.5x–3x` factor scaling + `1440p` (2K) / `2160p` (4K) upscaling via FFmpeg `flags=lanczos` + `unsharp=5:5:0.75:3:3:0.35` across sync worker, SSE background streaming, and Browser FFmpeg WASM.
+  - Audio (`MP3`/`WAV`/`FLAC`/`M4A`/`OGG`/`Opus`): `44.1 / 48 / 96 kHz` Hi-Res sample-rate upsampling (`-ar`) and FFmpeg clarity/loudness boost (`highpass`, `treble`, `-14 LUFS loudnorm`).
+  - PDF, Docs, Favicons & Archives: OpenCV CLAHE contrast + super-resolution PDF scan upscaler (`/pdf/upscale` + `upscale_pdf` pipeline step), `pdf-to-images` `1.5x–4x` upscaling, PDF->PPTX upscaled DPI, tiny-logo Favicon upscaling, and ZIP/TAR nested image/PDF upscaling.
+
+## [0.2.0] - 2026-11-29
+
+### Fixed
+- **PDF Studio Rotation Rendering & Coordinates**: Replaced cropped CSS `transform: rotate(...)` thumbnails/previews in `PdfStudioWorkspace.tsx` with true `pdfjs-dist` rotated viewport rendering (`getViewport({ scale, rotation })`), sized thumbnails cleanly (`h-36 object-contain`), added an explicit `Rotate 90°` editor toolbar button, aligned `pdf-lib` export placement via `embedPage` + `drawPage`, and normalized PyMuPDF streams (`wrap_contents()`) on rotated backend pages.
+
+### Added
+- **New Formats & Generators**:
+  - `archive-optimizer` (`/api/v1/archive/inspect`, `/pack`, `/optimize`) for path-traversal-safe ZIP/TAR optimization & bundling.
+  - `favicon-generator` (`/api/v1/favicon/generate`) generating multi-size `.ico`, Apple Touch & PWA 192/512 PNGs, `site.webmanifest`, and HTML snippet pack.
+  - `ebook-converter` (`/api/v1/convert/document` `.epub` two-way support with Pandoc + pure-Python fallback).
+- **PDF Power Tools**:
+  - `page-numbers-pdf` (`/api/v1/pdf/page-numbers`), `pdf-layout` (`/api/v1/pdf/layout` margin crop + 1/2/4-up), `compare-pdf` (`/api/v1/pdf/compare` text & visual pixel diff), and `pdf-form-filler` (`/api/v1/pdf/forms/inspect` & `/fill`).
+- **UX & Offline Upgrades**:
+  - Real-time SSE progress bar + ETA + Cancel controls (`/api/v1/jobs/media`, `/events`, `/cancel`, `/download`).
+  - Shareable URL `?config=` preset encoding/decoding across tools & `/pipeline` (`shareConfig.ts`).
+  - Global `Ctrl+K` / `Cmd+K` Command Palette indexing all 36 tools, routes, and quick theme/language/privacy toggles.
+  - Progressive Web App (`manifest.webmanifest`, `sw.js`, `PwaRegistrar.tsx`, generated `icon-192.png` / `icon-512.png` / `favicon.ico`).
+  - On-demand browser-side `@ffmpeg/ffmpeg` WASM runtime (`mediaClient.ts` + vendored `/vendor/ffmpeg/` UMD worker) for hybrid local audio/video processing without COOP/COEP headers.
+
+## [0.1.0] - 2026-11-29
+
+### Added
+- **Python FastAPI Backend (`backend/src/omniforge`)**:
+  - Capability auto-detection (`Docker` LibreOffice/Ghostscript/Tesseract/FFmpeg + Local host fallbacks).
+  - Binary-search target file-size optimization engine (`target_size.py`) for PDF and images + 2-pass FFmpeg bitrate sizing for video/audio.
+  - Full endpoints for PDF compress/merge/split/organize/watermark/studio-export/protect/unlock/to-images, Image processing, Two-way Document/Data conversion, FFmpeg Media/GIF/Audio extraction, OCR (`Tesseract` / `RapidOCR`), Privacy metadata inspect/strip/purge, and Multi-step Workflow Pipeline execution.
+  - Ephemeral context-managed temp workspaces with background TTL sweeper.
+- **Next.js App Router Frontend (`frontend/`)**:
+  - Swiss Flat Utility UI (`ui-ux-pro-max` + `ui-ux-designer`) with Light/Dark theme switcher and Bilingual `ID / EN` switcher.
+  - Zero-upload browser client engines (`pdf-lib`, `pdfjs-dist`, Canvas, `JSZip`, `Tesseract.js`, tabular CSV/JSON/MD).
+  - Smart Auto-Detect Homepage Dropzone, 28+ Tool Registry pages (`/tools/[slug]`), Progressive Disclosure Custom Controls + Saved Custom Presets, Before/After visual split-slider Inspector, Interactive PDF Studio (`/studio`), Workflow Pipeline Builder (`/pipeline`), and IndexedDB Local History (`/history`).
+  - Technical & Content SEO (`robots.ts`, `sitemap.ts`, `generateMetadata`, `SoftwareApplication`/`BreadcrumbList`/`FAQPage` JSON-LD, `/compare/omniforge-vs-smallpdf`, `/privacy`).
+- **Deployment & Documentation**:
+  - `docker-compose.yml`, `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/vercel.json`, `frontend/wrangler.jsonc`, `frontend/open-next.config.ts`.
+  - Complete `docs/` suite (`SETUP.md`, `DEPLOYMENT.md`, `ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `API_REFERENCE.md`, `SEO_STRATEGY.md`, `VALIDATION_REPORT.md`, `WORKLOG.md`).

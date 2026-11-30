@@ -1,0 +1,37 @@
+# Dependencies & Virtual Environments
+node_modules/
+.pnp
+.pnp.*
+backend/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Build & Framework Outputs
+frontend/.next/
+frontend/out/
+frontend/.open-next/
+frontend/.wrangler/
+frontend/playwright-report/
+frontend/test-results/
+dist/
+build/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+backend/.env
+
+# Ephemeral Runtime Temp Files
+tmp/
+temp/
+*.log
+npm-debug.log*

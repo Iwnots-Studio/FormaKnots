@@ -1,0 +1,17 @@
+# FormaKnot by IWNOTS — Documentation Hub
+
+Welcome to the central technical documentation for **FormaKnot** by **IWNOTS** *(Innovative Web and Network Oriented Technology Studio)*. Every architectural decision, setup procedure, deployment blueprint, and implementation log is organized below.
+
+## Documentation Index
+
+| Document | Purpose |
+| :--- | :--- |
+| [SETUP.md](./SETUP.md) | Prerequisites, local Python `.venv` + Next.js dev setup, Docker Compose full-stack setup, and troubleshooting. |
+| [DEPLOYMENT.md](./DEPLOYMENT.md) | Production deployment blueprints for **Vercel**, **Cloudflare Workers** (`@opennextjs/cloudflare`), and **Docker Backend Workers** (Cloud Run / Fly.io / Railway / VPS). |
+| [ARCHITECTURE.md](./ARCHITECTURE.md) | Hybrid Client/Server routing, Dual-Mode capability auto-detection, Interactive PDF Studio, Pipeline engine, and Ephemeral Cleanup security model. |
+| [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md) | Color tokens, typography (`Inter` + `JetBrains Mono`), WCAG 2.2 contrast guidelines, and `ui-ux-pro-max` rules. |
+| [API_REFERENCE.md](./API_REFERENCE.md) | Complete FastAPI `/api/v1` endpoint catalog, JSON payload schemas, response headers, and `curl` examples. |
+| [SEO_STRATEGY.md](./SEO_STRATEGY.md) | URL hierarchy, `generateMetadata`, `robots.txt`, `sitemap.xml`, JSON-LD structured data, and GEO/E-E-A-T strategy. |
+| [VALIDATION_REPORT.md](./VALIDATION_REPORT.md) | Multi-breakpoint (`375px`–`1440px`) Light/Dark visual verification audit and Playwright E2E evidence. |
+| [WORKLOG.md](./WORKLOG.md) | Transparent chronological log of all research, skills applied, files created/modified, test outputs, and fixes. |
+| [CHANGELOG.md](./CHANGELOG.md) | Versioned milestone release summary. |

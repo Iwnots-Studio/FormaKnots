@@ -1,0 +1,75 @@
+import type { Metadata } from "next";
+import { Inter, JetBrains_Mono } from "next/font/google";
+import "./globals.css";
+import { AppPrefsProvider } from "@/lib/i18n/I18nProvider";
+import { StagedFilesProvider } from "@/lib/tools/StagedFilesContext";
+import { Navbar } from "@/components/layout/Navbar";
+import { Footer } from "@/components/layout/Footer";
+import { CommandPalette } from "@/components/layout/CommandPalette";
+import { PwaRegistrar } from "@/components/layout/PwaRegistrar";
+
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600", "700"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-mono",
+  display: "swap",
+});
+
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+
+export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "FormaKnot by IWNOTS — Free Universal File Converter, Compressor & PDF Studio",
+    template: "%s | FormaKnot",
+  },
+  description:
+    "Convert, compress, edit, and automate PDF, Office documents, images, video, and audio with zero daily paywalls, target file-size compression, and browser-first privacy — by IWNOTS.",
+  manifest: "/manifest.webmanifest",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    siteName: "FormaKnot by IWNOTS",
+    title: "FormaKnot by IWNOTS — Universal File Converter, Compressor & PDF Studio",
+    description:
+      "Browser-first privacy, exact KB/MB target compression, PDF studio, and multi-step pipelines with zero daily limits.",
+    url: SITE_URL,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "FormaKnot by IWNOTS — Universal Converter & Compressor",
+    description:
+      "Convert, compress, and chain PDF, Office, image, video, and audio tasks without paywalls.",
+  },
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="id" suppressHydrationWarning className={`${inter.variable} ${jetbrainsMono.variable}`}>
+      <body className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-50 antialiased">
+        <AppPrefsProvider>
+          <StagedFilesProvider>
+            <Navbar />
+            <main className="flex-1">{children}</main>
+            <Footer />
+            <CommandPalette />
+            <PwaRegistrar />
+          </StagedFilesProvider>
+        </AppPrefsProvider>
+      </body>
+    </html>
+  );
+}

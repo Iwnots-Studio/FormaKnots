@@ -1,0 +1,284 @@
+import { describe, expect, it } from "vitest";
+import { detectSmartSuggestions, formatBytes } from "@/lib/tools/autoDetect";
+import { convertTabularInBrowser, csvToJsonRecords, jsonToCsvText } from "@/lib/client-engines/dataClient";
+import { TOOLS_REGISTRY, CATEGORY_ORDER } from "@/lib/tools/registry";
+import { PIPELINE_RECIPES, PIPELINE_STEP_CATALOG } from "@/components/pipeline/pipelineCatalog";
+import { getSeoGuideForTool } from "@/lib/tools/seoContent";
+import { deleteCustomPreset, listCustomPresets, saveCustomPreset } from "@/lib/storage/customPresets";
+import { buildShareableConfigUrl, decodeShareConfig, encodeShareConfig } from "@/lib/tools/shareConfig";
+import { computeFittedBox } from "@/components/shared/ZoomablePreviewFrame";
+import { supportsVisualCompareSlider } from "@/lib/tools/previewMedia";
+import { PDFDocument } from "pdf-lib";
+import { repositionPdfInBrowser } from "@/lib/client-engines/pdfClient";
+import {
+  applyMagicRegionMask,
+  compositeAlphaMaskRgba,
+  paintBrushMaskStroke,
+} from "@/lib/tools/bgMaskRefine";
+
+describe("FormaKnot autoDetect & Registry", () => {
+  it("detects multi-PDF uploads and recommends merge & target-size tools", () => {
+    const { summary, suggestions } = detectSmartSuggestions([
+      { name: "a.pdf", size: 204800, type: "application/pdf" },
+      { name: "b.pdf", size: 102400, type: "application/pdf" },
+    ]);
+    expect(summary.hasPdf).toBe(true);
+    expect(summary.count).toBe(2);
+    expect(suggestions.some((s) => s.tool.slug === "merge-pdf")).toBe(true);
+    expect(suggestions.some((s) => s.tool.slug === "target-size-pdf")).toBe(true);
+  });
+
+  it("detects video files and suggests FFmpeg video/GIF/audio tools", () => {
+    const { summary, suggestions } = detectSmartSuggestions([
+      { name: "demo.mp4", size: 5_242_880, type: "video/mp4" },
+    ]);
+    expect(summary.hasVideo).toBe(true);
+    expect(suggestions.map((s) => s.tool.slug)).toContain("compress-video");
+    expect(suggestions.map((s) => s.tool.slug)).toContain("video-to-gif");
+  });
+
+  it("formats byte counters cleanly", () => {
+    expect(formatBytes(0)).toBe("0 B");
+    expect(formatBytes(1024)).toBe("1.0 KB");
+    expect(formatBytes(1048576)).toBe("1.0 MB");
+  });
+
+  it("provides non-empty SEO guides and FAQs for every registered tool", () => {
+    expect(TOOLS_REGISTRY.length).toBeGreaterThanOrEqual(39);
+    for (const tool of TOOLS_REGISTRY) {
+      const guide = getSeoGuideForTool(tool);
+      expect(guide.howToStepsEn.length).toBeGreaterThanOrEqual(3);
+      expect(guide.faqs.length).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it("recommends universal-upscaler, remove-background, and upscale-pdf", () => {
+    const imgDet = detectSmartSuggestions([{ name: "photo.png", size: 2048 }]);
+    expect(imgDet.suggestions.map((s) => s.tool.slug)).toContain("universal-upscaler");
+    expect(imgDet.suggestions.map((s) => s.tool.slug)).toContain("remove-background");
+
+    const pdfDet = detectSmartSuggestions([{ name: "scan.pdf", size: 4096 }]);
+    expect(pdfDet.suggestions.map((s) => s.tool.slug)).toContain("upscale-pdf");
+  });
+
+  it("detects archive (.zip) and ebook (.epub) uploads accurately", () => {
+    const zipDet = detectSmartSuggestions([{ name: "bundle.zip", size: 4096 }]);
+    expect(zipDet.summary.hasArchive).toBe(true);
+    expect(zipDet.suggestions.map((s) => s.tool.slug)).toContain("archive-optimizer");
+
+    const epubDet = detectSmartSuggestions([{ name: "novel.epub", size: 8192 }]);
+    expect(epubDet.summary.hasEbook).toBe(true);
+    expect(epubDet.suggestions.map((s) => s.tool.slug)).toContain("ebook-converter");
+  });
+
+  it("encodes and decodes shareable URL configs safely", () => {
+    const payload = { presetTab: "custom", compressionMode: "target_size", targetSizeKb: 350 };
+    const encoded = encodeShareConfig(payload);
+    expect(decodeShareConfig<typeof payload>(encoded)).toEqual(payload);
+    const fullUrl = buildShareableConfigUrl("https://formaknot.iwnots.dev/tools/compress-pdf", payload);
+    expect(fullUrl).toContain("?config=");
+    const param = new URL(fullUrl).searchParams.get("config") || "";
+    expect(decodeShareConfig<typeof payload>(param)).toEqual(payload);
+    expect(decodeShareConfig("not-valid-b64!")).toBeNull();
+  });
+});
+
+describe("Browser Tabular Data Converter", () => {
+  it("round-trips CSV <-> JSON accurately", async () => {
+    const csv = "name,role\nAlice,Engineer\nBob,Designer";
+    const rows = csvToJsonRecords(csv);
+    expect(rows).toEqual([
+      { name: "Alice", role: "Engineer" },
+      { name: "Bob", role: "Designer" },
+    ]);
+    const regeneratedCsv = jsonToCsvText(JSON.stringify(rows));
+    expect(regeneratedCsv).toContain("Alice,Engineer");
+
+    const file = new File([csv], "team.csv", { type: "text/csv" });
+    const mdRes = await convertTabularInBrowser(file, "md");
+    expect(await mdRes.blob.text()).toContain("| Alice | Engineer |");
+  });
+});
+
+describe("Custom Preset Storage", () => {
+  it("saves, lists, and deletes custom presets safely with mocked localStorage", () => {
+    const store = new Map<string, string>();
+    Object.defineProperty(globalThis, "window", {
+      value: {
+        localStorage: {
+          getItem: (k: string) => store.get(k) ?? null,
+          setItem: (k: string, v: string) => store.set(k, v),
+        },
+      },
+      configurable: true,
+    });
+
+    const created = saveCustomPreset("compress-pdf", "Portal < 500KB", { targetSizeKb: 500 });
+    expect(listCustomPresets("compress-pdf")).toHaveLength(1);
+    expect(listCustomPresets("compress-pdf")[0].name).toBe("Portal < 500KB");
+
+    deleteCustomPreset(created.id);
+    expect(listCustomPresets("compress-pdf")).toHaveLength(0);
+  });
+});
+
+describe("Aspect-Fitted Preview Box Sizing", () => {
+  it("keeps portrait images narrow without wasting full horizontal section width", () => {
+    const portrait = computeFittedBox(800, 1200, 760, 420, 140);
+    expect(portrait.height).toBe(420);
+    expect(portrait.width).toBe(280);
+    expect(portrait.width).toBeLessThan(portrait.height);
+  });
+
+  it("fits small images compactly without blowing up across the entire section", () => {
+    const smallSq = computeFittedBox(64, 64, 760, 420, 140);
+    expect(smallSq.width).toBe(140);
+    expect(smallSq.height).toBe(140);
+  });
+});
+
+describe("Grouped Dashboard Registry & Expanded Pipeline Catalog", () => {
+  it("groups all 40 registry tools into 7 non-empty ordered categories", () => {
+    expect(CATEGORY_ORDER).toHaveLength(7);
+    expect(TOOLS_REGISTRY).toHaveLength(40);
+    for (const cat of CATEGORY_ORDER) {
+      expect(TOOLS_REGISTRY.filter((t) => t.category === cat).length).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it("exposes all 23 modular operations and 5 recipes in Pipeline Builder", () => {
+    expect(PIPELINE_STEP_CATALOG).toHaveLength(23);
+    expect(PIPELINE_RECIPES.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("repositions PDF pages locally with target A4 scaling and rotation", async () => {
+    const src = await PDFDocument.create();
+    const p1 = src.addPage([300, 300]);
+    p1.drawText("HELLO REPOSITION", { x: 30, y: 200, size: 16 });
+    src.addPage([300, 300]); // Blank page guard check
+    const pdfBytes = await src.save();
+    const file = new File([new Uint8Array(pdfBytes)], "square.pdf", { type: "application/pdf" });
+
+    const outBlob = await repositionPdfInBrowser(file, {
+      offsetXPt: 36,
+      offsetYPt: -18,
+      scalePercent: 90,
+      rotateDeg: 90,
+      targetPageSize: "A4",
+      orientation: "portrait",
+      align: "center",
+      mirrorEvenPages: true,
+      pageRange: "all",
+    });
+
+    const outDoc = await PDFDocument.load(await outBlob.arrayBuffer());
+    expect(outDoc.getPageCount()).toBe(2);
+    const sz = outDoc.getPage(0).getSize();
+    expect(Math.round(sz.width)).toBe(595);
+    expect(Math.round(sz.height)).toBe(842);
+  });
+
+  it("performs edge-aware Magic Restore, Magic Remove, brush painting, and backdrop compositing", () => {
+    const w = 24;
+    const h = 24;
+    const orig = new Uint8ClampedArray(w * h * 4);
+    const alpha = new Uint8ClampedArray(w * h);
+
+    // Paint blue background (30, 60, 220) everywhere; white subject (250, 250, 250) on x=4..12;
+    // separated by dark wall (15, 15, 15) on x=13
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const idx = (y * w + x) * 4;
+        if (x === 13) {
+          orig[idx] = 15;
+          orig[idx + 1] = 15;
+          orig[idx + 2] = 15;
+          alpha[y * w + x] = 255;
+        } else if (x >= 4 && x <= 12 && y >= 4 && y <= 18) {
+          orig[idx] = 250;
+          orig[idx + 1] = 250;
+          orig[idx + 2] = 250;
+          alpha[y * w + x] = 0; // Accidentally erased foreground region
+        } else {
+          orig[idx] = 30;
+          orig[idx + 1] = 60;
+          orig[idx + 2] = 220;
+          alpha[y * w + x] = x >= 15 ? 255 : 0; // Leftover blue background blob at x >= 15
+        }
+        orig[idx + 3] = 255;
+      }
+    }
+
+    // Magic Restore inside erased white region should restore (8, 10) without restoring blue bg (1, 1) or jumping wall
+    const restoredCount = applyMagicRegionMask({
+      origRgba: orig,
+      alphaMask: alpha,
+      width: w,
+      height: h,
+      seedX: 8,
+      seedY: 10,
+      mode: "magic-restore",
+      radius: 10,
+      tolerance: 25,
+      softnessPx: 0,
+    });
+    expect(restoredCount).toBeGreaterThan(20);
+    expect(alpha[10 * w + 8]).toBe(255);
+    expect(alpha[10 * w + 6]).toBe(255);
+    expect(alpha[1 * w + 1]).toBe(0);
+
+    // Magic Remove inside stray blue island (18, 10) should erase it while keeping dark wall (13, 10)
+    const removedCount = applyMagicRegionMask({
+      origRgba: orig,
+      alphaMask: alpha,
+      width: w,
+      height: h,
+      seedX: 18,
+      seedY: 10,
+      mode: "magic-remove",
+      radius: 8,
+      tolerance: 25,
+      softnessPx: 0,
+    });
+    expect(removedCount).toBeGreaterThan(15);
+    expect(alpha[10 * w + 18]).toBe(0);
+    expect(alpha[10 * w + 13]).toBe(255);
+
+    // Brush stroke restore + solid compositing
+    paintBrushMaskStroke({
+      alphaMask: alpha,
+      width: w,
+      height: h,
+      x0: 2,
+      y0: 2,
+      x1: 3,
+      y1: 2,
+      radius: 1,
+      mode: "restore",
+      softnessPx: 0,
+    });
+    expect(alpha[2 * w + 2]).toBe(255);
+
+    const out = new Uint8ClampedArray(w * h * 4);
+    compositeAlphaMaskRgba(orig, alpha, out, {
+      bgMode: "solid",
+      bgColorHex: "#FF0000",
+    });
+    // Erased pixel (18, 10) gets solid red backdrop; restored white pixel (8, 10) keeps white
+    expect(out[(10 * w + 18) * 4]).toBe(255);
+    expect(out[(10 * w + 18) * 4 + 1]).toBe(0);
+    expect(out[(10 * w + 8) * 4]).toBe(250);
+  });
+
+  it("hides Before/After split slider on non-visual PDF & merge workflows", () => {
+    expect(supportsVisualCompareSlider("merge-pdf")).toBe(false);
+    expect(supportsVisualCompareSlider("compress-pdf")).toBe(false);
+    expect(supportsVisualCompareSlider("target-size-pdf")).toBe(false);
+    expect(supportsVisualCompareSlider("images-to-pdf")).toBe(false);
+    expect(supportsVisualCompareSlider("split-pdf")).toBe(false);
+    expect(supportsVisualCompareSlider("protect-pdf")).toBe(false);
+    expect(supportsVisualCompareSlider("remove-background")).toBe(true);
+    expect(supportsVisualCompareSlider("universal-upscaler")).toBe(true);
+    expect(supportsVisualCompareSlider("watermark-pdf")).toBe(true);
+  });
+});
