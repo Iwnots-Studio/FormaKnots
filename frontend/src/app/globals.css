@@ -2,36 +2,150 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * FormaKnot design tokens.
+ * Semantic tokens (canvas/surface/line/fg/accent/mark-*) switch with the .dark class.
+ * The slate + blue palettes are remapped to the graphite/accent scale so existing
+ * utility classes across the app pick up the new look without per-file churn.
+ */
 :root {
-  --bg-canvas: #F8FAFC;
-  --bg-surface: #FFFFFF;
-  --bg-subtle: #F1F5F9;
-  --text-primary: #0F172A;
-  --text-secondary: #475569;
-  --border-default: #E2E8F0;
-  --brand-primary: #2563EB;
-  --brand-secondary: #3B82F6;
-  --cta-accent: #EA580C;
+  --canvas: #f4f4f6;
+  --surface: #ffffff;
+  --surface-2: #f7f7f9;
+  --surface-3: #ededf0;
+  --line: #e3e3e8;
+  --line-strong: #cbcbd2;
+  --fg: #141417;
+  --fg-muted: #5a5a64;
+  --fg-subtle: #8a8a94;
+  --accent: #2f62ff;
+  --accent-hover: #1f4fe6;
+  --accent-soft: #e8eeff;
+  --accent-fg: #ffffff;
+  --ok: #128a5a;
+  --warn: #b26b00;
+  --danger: #d12f3a;
+  --mark-trim: #141417;
+  --mark-bleed: #e5484d;
+  --mark-safe: #0aa5c2;
+  --mark-fold: #d6338f;
+  --sheet: #ffffff;
+  color-scheme: light;
 }
 
 .dark {
-  --bg-canvas: #0B1120;
-  --bg-surface: #111827;
-  --bg-subtle: #1E293B;
-  --text-primary: #F8FAFC;
-  --text-secondary: #94A3B8;
-  --border-default: #1E293B;
-  --brand-primary: #3B82F6;
-  --brand-secondary: #60A5FA;
-  --cta-accent: #EA580C;
+  --canvas: #0c0c0e;
+  --surface: #131316;
+  --surface-2: #18181c;
+  --surface-3: #212126;
+  --line: #26262c;
+  --line-strong: #36363e;
+  --fg: #ededf0;
+  --fg-muted: #a0a0aa;
+  --fg-subtle: #6c6c76;
+  --accent: #4d7bff;
+  --accent-hover: #6a91ff;
+  --accent-soft: #17203d;
+  --accent-fg: #ffffff;
+  --ok: #3ccf8e;
+  --warn: #f0a530;
+  --danger: #ff5c66;
+  --mark-trim: #ededf0;
+  --mark-bleed: #ff5c66;
+  --mark-safe: #34c8e0;
+  --mark-fold: #f06ab5;
+  --sheet: #fafafa;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-fg);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-mark-trim: var(--mark-trim);
+  --color-mark-bleed: var(--mark-bleed);
+  --color-mark-safe: var(--mark-safe);
+  --color-mark-fold: var(--mark-fold);
+  --color-sheet: var(--sheet);
+}
+
+@theme {
+  /* Graphite neutrals (replaces the blue-tinted slate). */
+  --color-slate-50: #f7f7f9;
+  --color-slate-100: #efeff2;
+  --color-slate-200: #e3e3e8;
+  --color-slate-300: #cbcbd2;
+  --color-slate-400: #9d9da7;
+  --color-slate-500: #70707a;
+  --color-slate-600: #55555e;
+  --color-slate-700: #3d3d45;
+  --color-slate-800: #26262c;
+  --color-slate-900: #18181c;
+  --color-slate-950: #0c0c0e;
+
+  /* Electric accent. */
+  --color-blue-50: #eef2ff;
+  --color-blue-100: #dfe7ff;
+  --color-blue-200: #c2d1ff;
+  --color-blue-300: #98b2ff;
+  --color-blue-400: #6a91ff;
+  --color-blue-500: #4d7bff;
+  --color-blue-600: #2f62ff;
+  --color-blue-700: #1f4fe6;
+  --color-blue-800: #1a3fb3;
+  --color-blue-900: #19357f;
+  --color-blue-950: #121f45;
+
+  /* Tighter, tool-like radii. */
+  --radius-md: 0.3125rem;
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.625rem;
+  --radius-3xl: 0.75rem;
+
 }
 
 html,
 body {
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
+  background-color: var(--canvas);
+  color: var(--fg);
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  font-feature-settings: "cv11", "ss01";
   overflow-x: hidden;
+}
+
+/* Numbers line up in every panel. */
+input[type="number"],
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+/* Quiet scrollbars inside panels. */
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {

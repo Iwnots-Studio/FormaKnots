@@ -7,6 +7,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { PwaRegistrar } from "@/components/layout/PwaRegistrar";
+import { ShortcutsOverlay } from "@/components/layout/ShortcutsOverlay";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -65,13 +66,22 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id" suppressHydrationWarning className={`${inter.variable} ${jetbrainsMono.variable}`}>
-      <body className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-50 antialiased pb-[env(safe-area-inset-bottom)]">
+      <head>
+        {/* Resolve theme before first paint: saved choice, else the system setting. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{var t=localStorage.getItem("formaknot_theme");if(t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}`,
+          }}
+        />
+      </head>
+      <body className="min-h-screen flex flex-col bg-canvas text-fg antialiased pb-[env(safe-area-inset-bottom)]">
         <AppPrefsProvider>
           <StagedFilesProvider>
             <Navbar />
             <main className="flex-1">{children}</main>
             <Footer />
             <CommandPalette />
+            <ShortcutsOverlay />
             <PwaRegistrar />
           </StagedFilesProvider>
         </AppPrefsProvider>
