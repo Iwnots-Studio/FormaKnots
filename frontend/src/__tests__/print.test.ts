@@ -179,3 +179,14 @@ describe("pipeline print step", () => {
     expect(res.filename).toMatch(/booklet\.pdf$/);
   });
 });
+
+describe("output folder naming", () => {
+  it("sanitises names and avoids collisions", async () => {
+    const { safeFileName, nextFreeName } = await import("@/lib/platform/outputFolder");
+    expect(safeFileName("../a/b:c?.pdf")).toBe("_a_b_c_.pdf");
+    expect(safeFileName("...")).toBe("formaknot_output");
+    const taken = new Set(["a.pdf", "a (1).pdf"]);
+    expect(nextFreeName("a.pdf", (n) => taken.has(n))).toBe("a (2).pdf");
+    expect(nextFreeName("README", (n) => n === "README")).toBe("README (1)");
+  });
+});

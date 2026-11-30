@@ -882,4 +882,22 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
     await expect(alerts.first()).not.toContainText(/Network request|ValueError|500/);
     await expect(page.getByText("99%")).toHaveCount(0);
   });
+
+  test("Print Studio imposes a booklet with a live sheet proof and exports a print PDF", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/print?mode=booklet");
+    await expect(page.getByRole("button", { name: /Booklet/i }).first()).toHaveAttribute("aria-pressed", "true");
+
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "zine.pdf",
+      mimeType: "application/pdf",
+      buffer: await buildSamplePdfBuffer("Zine page", 420, 595),
+    });
+    await expect(page.getByTestId("print-sheet-preview")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/1 \/ 2/)).toBeVisible();
+
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: /Export print PDF|Ekspor PDF cetak/i }).click();
+    expect((await download).suggestedFilename()).toBe("zine_booklet.pdf");
+  });
 });

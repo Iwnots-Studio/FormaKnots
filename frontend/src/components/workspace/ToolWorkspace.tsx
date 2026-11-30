@@ -2707,9 +2707,17 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
                     {files.length} {locale === "id" ? "file siap diproses" : "file(s) ready"} ·{" "}
                     <span className="font-mono">{formatBytes(files.reduce((s, f) => s + f.size, 0))}</span>
                   </p>
-                  <Button variant="primary" disabled={runDisabled} onClick={handleRun} shortcut="Ctrl ↵" icon={<Play className="h-3.5 w-3.5" aria-hidden="true" />}>
-                    {processing ? t.processingLabel : t.processButton}
-                  </Button>
+                  <p className="flex items-center gap-1.5 text-[12px] text-fg-subtle">
+                    {processing ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> {t.processingLabel}
+                      </>
+                    ) : (
+                      <>
+                        <Kbd>Ctrl ↵</Kbd> {locale === "id" ? "atau tombol di panel Pengaturan untuk memproses" : "or the button in Settings to run"}
+                      </>
+                    )}
+                  </p>
                 </div>
               )
             ) : (
@@ -4353,7 +4361,6 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
           {processing ? (locale === "id" ? "memproses" : "processing") : errorMsg ? "error" : locale === "id" ? "siap" : "ready"}
         </span>
         <span>{preferLocalEngine ? "engine: browser" : `engine: ${tool.executionMode}`}</span>
-        {results[0]?.engineUsed && <span>last: {results[0].engineUsed}</span>}
         {lastRunMs !== null && <span>{(lastRunMs / 1000).toFixed(2)}s</span>}
         <span>
           {files.length} in{results.length > 0 && ` → ${results.length} out`}
