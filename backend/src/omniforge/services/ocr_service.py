@@ -14,6 +14,7 @@ from PIL import Image
 from omniforge.capabilities import detect_capabilities
 from omniforge.exceptions import CapabilityError
 from omniforge.schemas import OcrOptions
+from omniforge.services.pdf_service import open_fitz_pdf
 
 _rapidocr_instance: Any = None
 
@@ -34,7 +35,7 @@ def _ocr_page_images(input_path: Path, dpi: int) -> list[tuple[int, int, Path]]:
     rendered: list[tuple[int, int, Path]] = []
 
     if ext == ".pdf":
-        doc = fitz.open(input_path)
+        doc = open_fitz_pdf(input_path)
         try:
             scale = dpi / 72.0
             matrix = fitz.Matrix(scale, scale)

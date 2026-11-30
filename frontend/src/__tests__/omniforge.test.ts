@@ -9,6 +9,7 @@ import { buildShareableConfigUrl, decodeShareConfig, encodeShareConfig } from "@
 import { computeFittedBox } from "@/components/shared/ZoomablePreviewFrame";
 import { supportsVisualCompareSlider } from "@/lib/tools/previewMedia";
 import { PDFDocument } from "pdf-lib";
+import { formatUserFriendlyError } from "@/lib/errors/humanizeError";
 import { repositionPdfInBrowser } from "@/lib/client-engines/pdfClient";
 import {
   appendWorkerTokenQuery,
@@ -324,5 +325,30 @@ describe("Grouped Dashboard Registry & Expanded Pipeline Catalog", () => {
     setCustomWorkerConfig(null, null);
     expect(getWorkerAuthHeaders()).toEqual({});
     expect(resolveRuntimeApiBaseUrl()).toBe("http://localhost:8000");
+  });
+
+  it("translates technical worker, encryption, and network errors into layperson guidance", () => {
+    const netId = formatUserFriendlyError(
+      new Error("Network request to local worker failed."),
+      "id"
+    );
+    expect(netId).not.toContain("Network request");
+    expect(netId).not.toContain("local worker");
+    expect(netId.toLowerCase()).toContain("terhubung");
+
+    const lockedId = formatUserFriendlyError(
+      { code: "pdf_password_required", message: "document closed or encrypted" },
+      "id"
+    );
+    expect(lockedId).toContain("terkunci kata sandi");
+    expect(lockedId).toContain("Buka Kunci PDF");
+
+    const wrongPwEn = formatUserFriendlyError(new Error("Incorrect PDF password."), "en");
+    expect(wrongPwEn.toLowerCase()).toContain("password");
+    expect(wrongPwEn.toLowerCase()).toContain("does not match");
+
+    const raw500 = formatUserFriendlyError(new Error("Worker error (500)"), "id");
+    expect(raw500).not.toContain("500");
+    expect(raw500).not.toContain("Worker error");
   });
 });

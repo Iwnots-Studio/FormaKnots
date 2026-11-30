@@ -1,14 +1,28 @@
 import {
   appendWorkerTokenQuery,
+  ensureDesktopWorkerReady,
   getWorkerAuthHeaders,
   resolveRuntimeApiBaseUrl,
 } from "@/lib/platform/runtime";
+
+export class WorkerApiError extends Error {
+  code?: string;
+  status?: number;
+
+  constructor(message: string, opts?: { code?: string; status?: number }) {
+    super(message);
+    this.name = "WorkerApiError";
+    this.code = opts?.code;
+    this.status = opts?.status;
+  }
+}
 
 export function getApiBaseUrl(): string {
   return resolveRuntimeApiBaseUrl();
 }
 
-function workerFetch(path: string, init: RequestInit = {}): Promise<Response> {
+async function workerFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  await ensureDesktopWorkerReady();
   const headers = new Headers(init.headers);
   for (const [k, v] of Object.entries(getWorkerAuthHeaders())) {
     headers.set(k, v);
@@ -69,15 +83,17 @@ export async function fetchWorkerCapabilities(): Promise<CapabilitiesStatus | nu
   }
 }
 
-async function extractWorkerError(res: Response, prefix: string): Promise<string> {
+async function extractWorkerError(res: Response, prefix: string): Promise<WorkerApiError> {
   let detail = `${prefix} (${res.status})`;
+  let code: string | undefined;
   try {
-    const errBody = (await res.json()) as { message?: string; detail?: string };
+    const errBody = (await res.json()) as { error?: string; message?: string; detail?: string };
     detail = errBody.message || errBody.detail || detail;
+    code = errBody.error;
   } catch {
     // ignore non-json error bodies
   }
-  return detail;
+  return new WorkerApiError(detail, { code, status: res.status });
 }
 
 function buildProcessedResult(
@@ -141,6 +157,7 @@ export async function postWorkerForm(
   originalBytesFallback: number,
   onProgress?: (info: TransferProgressInfo) => void
 ): Promise<WorkerProcessedResult> {
+  await ensureDesktopWorkerReady();
   if (!onProgress || typeof XMLHttpRequest === "undefined") {
     const res = await workerFetch(endpoint, {
       method: "POST",
@@ -148,7 +165,7 @@ export async function postWorkerForm(
     });
 
     if (!res.ok) {
-      throw new Error(await extractWorkerError(res, "Worker error"));
+      throw await extractWorkerError(res, "Worker error");
     }
 
     onProgress?.({ percent: 100, stage: "done" });
@@ -197,14 +214,20 @@ export async function postWorkerForm(
       const blob = xhr.response instanceof Blob ? xhr.response : new Blob();
       if (xhr.status < 200 || xhr.status >= 300) {
         let detail = `Worker error (${xhr.status})`;
+        let code: string | undefined;
         try {
           const rawText = await blob.text();
-          const parsed = JSON.parse(rawText) as { message?: string; detail?: string };
+          const parsed = JSON.parse(rawText) as {
+            error?: string;
+            message?: string;
+            detail?: string;
+          };
           detail = parsed.message || parsed.detail || detail;
+          code = parsed.error;
         } catch {
           // ignore non-json error bodies
         }
-        reject(new Error(detail));
+        reject(new WorkerApiError(detail, { code, status: xhr.status }));
         return;
       }
 
@@ -222,7 +245,11 @@ export async function postWorkerForm(
 
     xhr.onerror = () => {
       stopSim();
-      reject(new Error("Network request to local worker failed."));
+      reject(
+        new WorkerApiError("Network request to local worker failed.", {
+          code: "network_unreachable",
+        })
+      );
     };
 
     xhr.send(formData);
@@ -285,7 +312,7 @@ export async function comparePdfsOnWorker(fileA: File, fileB: File): Promise<Pdf
     body: fd,
   });
   if (!res.ok) {
-    throw new Error(await extractWorkerError(res, "PDF comparison failed"));
+    throw await extractWorkerError(res, "PDF comparison failed");
   }
   return (await res.json()) as PdfCompareResult;
 }
@@ -309,7 +336,7 @@ export async function inspectPdfFormsOnWorker(file: File): Promise<{
     body: fd,
   });
   if (!res.ok) {
-    throw new Error(await extractWorkerError(res, "PDF form inspection failed"));
+    throw await extractWorkerError(res, "PDF form inspection failed");
   }
   return (await res.json()) as {
     field_count: number;
@@ -338,7 +365,7 @@ export async function startMediaJob(
     body: fd,
   });
   if (!res.ok) {
-    throw new Error(await extractWorkerError(res, "Failed to start media job"));
+    throw await extractWorkerError(res, "Failed to start media job");
   }
   const data = (await res.json()) as { job_id: string };
   return data.job_id;
@@ -363,7 +390,11 @@ export function subscribeMediaJobEvents(
   };
   es.onerror = () => {
     es.close();
-    onError?.(new Error("Lost SSE connection to media worker."));
+    onError?.(
+      new WorkerApiError("Lost SSE connection to media worker.", {
+        code: "network_unreachable",
+      })
+    );
   };
   return () => es.close();
 }
@@ -381,7 +412,7 @@ export async function downloadMediaJob(
 ): Promise<WorkerProcessedResult> {
   const res = await workerFetch(`/api/v1/jobs/${jobId}/download`);
   if (!res.ok) {
-    throw new Error(await extractWorkerError(res, "Media download failed"));
+    throw await extractWorkerError(res, "Media download failed");
   }
   return responseToProcessedResult(res, fallbackFilename, originalBytesFallback);
 }

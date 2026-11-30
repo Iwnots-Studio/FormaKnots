@@ -845,4 +845,31 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
       fullPage: true,
     });
   });
+
+  test("Locked PDF displays single layperson-friendly error without duplicate banner or 99%", async ({ page }) => {
+    const rawPdf = await buildSamplePdfBuffer("Protected test PDF");
+    const protRes = await page.request.post("http://127.0.0.1:8000/api/v1/pdf/protect", {
+      multipart: {
+        file: { name: "raw.pdf", mimeType: "application/pdf", buffer: rawPdf },
+        options_json: JSON.stringify({ user_password: "Lock123!" }),
+      },
+    });
+    expect(protRes.ok()).toBe(true);
+    const lockedPdf = await protRes.body();
+
+    await page.goto("/tools/compress-pdf");
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "compiled_watermarked_protected.pdf",
+      mimeType: "application/pdf",
+      buffer: lockedPdf,
+    });
+    await page.getByRole("button", { name: "Strong" }).click();
+    await page.getByRole("button", { name: /Run Processing|Mulai Proses/i }).click();
+
+    const alerts = page.locator('[role="alert"]');
+    await expect(alerts).toHaveCount(1, { timeout: 15_000 });
+    await expect(alerts.first()).toContainText(/terkunci kata sandi|Unlock PDF|Buka Kunci PDF/i);
+    await expect(alerts.first()).not.toContainText(/Network request|ValueError|500/);
+    await expect(page.getByText("99%")).toHaveCount(0);
+  });
 });

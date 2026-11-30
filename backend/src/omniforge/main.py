@@ -48,7 +48,7 @@ def create_app() -> FastAPI:
     )
 
     @app.middleware("http")
-    async def verify_ipc_token(
+    async def verify_ipc_token_and_catch_errors(
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
@@ -69,11 +69,43 @@ def create_app() -> FastAPI:
                     status_code=401,
                     content={
                         "error": "unauthorized_ipc",
-                        "message": "Invalid or missing desktop IPC token.",
+                        "message": "Security session expired or token missing.",
                         "details": {},
                     },
                 )
-        return await call_next(request)
+        try:
+            return await call_next(request)
+        except AppError as exc:
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={
+                    "error": exc.error_code,
+                    "message": exc.message,
+                    "details": exc.details,
+                },
+            )
+        except Exception as exc:
+            msg = str(exc) or "Unexpected processing error."
+            if "encrypted" in msg.lower() or "password" in msg.lower():
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "error": "pdf_password_required",
+                        "message": (
+                            "This PDF is password-protected. Please unlock it first using "
+                            "Unlock PDF before processing."
+                        ),
+                        "details": {},
+                    },
+                )
+            return JSONResponse(
+                status_code=500,
+                content={
+                    "error": "internal_error",
+                    "message": msg,
+                    "details": {},
+                },
+            )
 
     app.add_middleware(
         CORSMiddleware,

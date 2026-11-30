@@ -12,7 +12,8 @@ use tauri_plugin_dialog::DialogExt;
 
 struct SidecarState {
     child: Mutex<Option<Child>>,
-    port: u16,
+    port: Mutex<u16>,
+    port_file: PathBuf,
     ipc_token: String,
     launch_files: Mutex<Vec<PathBuf>>,
 }
@@ -21,6 +22,7 @@ struct SidecarState {
 struct WorkerEndpointInfo {
     base_url: String,
     ipc_token: String,
+    ready: bool,
 }
 
 #[derive(Serialize)]
@@ -87,12 +89,12 @@ fn resolve_sidecar_executable() -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.is_file())
 }
 
-fn spawn_sidecar(app_data_dir: &Path, ipc_token: &str) -> (Option<Child>, u16) {
+fn spawn_sidecar(app_data_dir: &Path, ipc_token: &str) -> (Option<Child>, u16, PathBuf) {
+    let port_file = app_data_dir.join("sidecar.port");
     let Some(sidecar_path) = resolve_sidecar_executable() else {
-        return (None, 8000);
+        return (None, 0, port_file);
     };
 
-    let port_file = app_data_dir.join("sidecar.port");
     let _ = fs::remove_file(&port_file);
 
     let mut cmd = Command::new(&sidecar_path);
@@ -119,12 +121,12 @@ fn spawn_sidecar(app_data_dir: &Path, ipc_token: &str) -> (Option<Child>, u16) {
     }
 
     let Ok(mut child) = cmd.spawn() else {
-        return (None, 8000);
+        return (None, 0, port_file);
     };
 
     let start = Instant::now();
-    let mut resolved_port: u16 = 8000;
-    while start.elapsed() < Duration::from_secs(15) {
+    let mut resolved_port: u16 = 0;
+    while start.elapsed() < Duration::from_secs(25) {
         if let Ok(raw) = fs::read_to_string(&port_file) {
             if let Ok(p) = raw.trim().parse::<u16>() {
                 resolved_port = p;
@@ -137,14 +139,28 @@ fn spawn_sidecar(app_data_dir: &Path, ipc_token: &str) -> (Option<Child>, u16) {
         std::thread::sleep(Duration::from_millis(120));
     }
 
-    (Some(child), resolved_port)
+    (Some(child), resolved_port, port_file)
 }
 
 #[tauri::command]
 fn get_worker_endpoint(state: State<'_, SidecarState>) -> WorkerEndpointInfo {
+    let mut port_guard = state.port.lock().unwrap_or_else(|e| e.into_inner());
+    if *port_guard == 0 {
+        if let Ok(raw) = fs::read_to_string(&state.port_file) {
+            if let Ok(p) = raw.trim().parse::<u16>() {
+                *port_guard = p;
+            }
+        }
+    }
+    let resolved = *port_guard;
     WorkerEndpointInfo {
-        base_url: format!("http://127.0.0.1:{}", state.port),
+        base_url: if resolved > 0 {
+            format!("http://127.0.0.1:{resolved}")
+        } else {
+            String::new()
+        },
         ipc_token: state.ipc_token.clone(),
+        ready: resolved > 0,
     }
 }
 
@@ -197,6 +213,18 @@ fn shutdown_sidecar(app: &tauri::AppHandle) {
     let state = app.state::<SidecarState>();
     let mut guard = state.child.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(mut child) = guard.take() {
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            let pid = child.id().to_string();
+            let _ = Command::new("taskkill")
+                .args(["/PID", &pid, "/T", "/F"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .creation_flags(0x08000000)
+                .status();
+        }
         let _ = child.kill();
         let _ = child.wait();
     }
@@ -223,11 +251,12 @@ fn main() {
             let _ = fs::create_dir_all(&data_dir);
 
             let ipc_token = uuid::Uuid::new_v4().to_string();
-            let (child, port) = spawn_sidecar(&data_dir, &ipc_token);
+            let (child, port, port_file) = spawn_sidecar(&data_dir, &ipc_token);
 
             app.manage(SidecarState {
                 child: Mutex::new(child),
-                port,
+                port: Mutex::new(port),
+                port_file,
                 ipc_token,
                 launch_files: Mutex::new(launch_files.clone()),
             });

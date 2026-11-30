@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { formatUserFriendlyError } from "@/lib/errors/humanizeError";
 import { saveExportedBlob } from "@/lib/platform/runtime";
 import {
   ArrowLeft,
@@ -145,8 +146,7 @@ export function PdfStudioWorkspace() {
       setActiveSlot(0);
       setStudioProgress(null);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to parse PDF.";
-      setErrorMsg(msg);
+      setErrorMsg(formatUserFriendlyError(err, locale, "studio"));
       setStudioProgress(null);
     } finally {
       setLoadingPdf(false);
@@ -493,7 +493,8 @@ export function PdfStudioWorkspace() {
         blob: finalBlob,
       });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Studio export failed.");
+      setErrorMsg(formatUserFriendlyError(err, locale, "studio"));
+      setStudioProgress(null);
     } finally {
       setExporting(false);
     }

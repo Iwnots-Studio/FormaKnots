@@ -11,22 +11,29 @@ import pikepdf
 from PIL import ExifTags, Image, ImageOps
 
 from omniforge.capabilities import detect_capabilities
-from omniforge.exceptions import ProcessingError
+from omniforge.exceptions import ProcessingError, ValidationError
 from omniforge.utils.subprocess_runner import run_command
 
 
 def _inspect_sync(input_path: Path) -> dict[str, Any]:
     ext = input_path.suffix.lower()
     if ext == ".pdf":
-        with pikepdf.open(input_path) as pdf:
-            docinfo = {str(k): str(v) for k, v in pdf.docinfo.items()}
-            has_xmp = "/Metadata" in pdf.Root
-            return {
-                "file_type": "pdf",
-                "metadata": docinfo,
-                "has_xmp": has_xmp,
-                "field_count": len(docinfo) + (1 if has_xmp else 0),
-            }
+        try:
+            with pikepdf.open(input_path) as pdf:
+                docinfo = {str(k): str(v) for k, v in pdf.docinfo.items()}
+                has_xmp = "/Metadata" in pdf.Root
+                return {
+                    "file_type": "pdf",
+                    "metadata": docinfo,
+                    "has_xmp": has_xmp,
+                    "field_count": len(docinfo) + (1 if has_xmp else 0),
+                }
+        except pikepdf.PasswordError as exc:
+            raise ValidationError(
+                "This PDF is password-protected. Please unlock it first using "
+                "Unlock PDF before inspecting metadata.",
+                error_code="pdf_password_required",
+            ) from exc
 
     if ext in {".jpg", ".jpeg", ".png", ".webp", ".tiff", ".avif"}:
         with Image.open(input_path) as img:
@@ -81,12 +88,19 @@ async def inspect_metadata(input_path: Path) -> dict[str, Any]:
 def _strip_sync(input_path: Path, output_path: Path) -> None:
     ext = input_path.suffix.lower()
     if ext == ".pdf":
-        with pikepdf.open(input_path) as pdf:
-            for key in list(pdf.docinfo.keys()):
-                del pdf.docinfo[key]
-            if "/Metadata" in pdf.Root:
-                del pdf.Root["/Metadata"]
-            pdf.save(output_path)
+        try:
+            with pikepdf.open(input_path) as pdf:
+                for key in list(pdf.docinfo.keys()):
+                    del pdf.docinfo[key]
+                if "/Metadata" in pdf.Root:
+                    del pdf.Root["/Metadata"]
+                pdf.save(output_path)
+        except pikepdf.PasswordError as exc:
+            raise ValidationError(
+                "This PDF is password-protected. Please unlock it first using "
+                "Unlock PDF before stripping metadata.",
+                error_code="pdf_password_required",
+            ) from exc
         return
 
     if ext in {".jpg", ".jpeg", ".png", ".webp", ".tiff", ".bmp", ".avif"}:

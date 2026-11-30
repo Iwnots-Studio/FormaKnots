@@ -27,7 +27,7 @@ from reportlab.pdfgen import canvas
 from omniforge.capabilities import detect_capabilities
 from omniforge.exceptions import ProcessingError, ValidationError
 from omniforge.schemas import DocumentConvertOptions
-from omniforge.services.pdf_service import parse_page_ranges
+from omniforge.services.pdf_service import open_fitz_pdf, parse_page_ranges
 from omniforge.utils.subprocess_runner import run_command
 
 
@@ -280,7 +280,7 @@ async def convert_to_pdf(
 
 
 def _pdf_to_docx_sync(input_path: Path, output_path: Path, page_range: str) -> None:
-    doc = fitz.open(input_path)
+    doc = open_fitz_pdf(input_path)
     total = len(doc)
     doc.close()
     indices = parse_page_ranges(page_range, total)
@@ -299,6 +299,9 @@ def _pdf_to_spreadsheet_sync(
     assert ws is not None
     ws.title = "Extracted"
     csv_rows: list[list[str]] = []
+
+    with open_fitz_pdf(input_path) as _:
+        pass
 
     with pdfplumber.open(input_path) as pdf:
         indices = parse_page_ranges(page_range, len(pdf.pages))
@@ -334,7 +337,7 @@ def _pdf_to_pptx_sync(input_path: Path, output_path: Path, dpi: int, page_range:
     prs.slide_height = Inches(7.5)
     blank_layout = prs.slide_layouts[6]
 
-    doc = fitz.open(input_path)
+    doc = open_fitz_pdf(input_path)
     try:
         indices = parse_page_ranges(page_range, len(doc))
         scale = dpi / 72.0
@@ -355,7 +358,7 @@ def _pdf_to_pptx_sync(input_path: Path, output_path: Path, dpi: int, page_range:
 def _pdf_to_text_sync(
     input_path: Path, output_path: Path, target_format: str, page_range: str
 ) -> None:
-    doc = fitz.open(input_path)
+    doc = open_fitz_pdf(input_path)
     try:
         indices = parse_page_ranges(page_range, len(doc))
         sections: list[str] = []
@@ -515,7 +518,7 @@ async def convert_document(
             )
             return "pymupdf_text"
         if target == "html":
-            doc = fitz.open(input_path)
+            doc = open_fitz_pdf(input_path)
             try:
                 indices = parse_page_ranges(options.page_range, len(doc))
                 pages = [doc[idx].get_text("html") for idx in indices]
@@ -524,7 +527,7 @@ async def convert_document(
                 doc.close()
             return "pymupdf_html"
         if target == "epub":
-            doc = fitz.open(input_path)
+            doc = open_fitz_pdf(input_path)
             try:
                 indices = parse_page_ranges(options.page_range, len(doc))
                 html_pages = [

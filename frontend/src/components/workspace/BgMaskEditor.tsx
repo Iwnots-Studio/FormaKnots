@@ -17,7 +17,8 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { getApiBaseUrl } from "@/lib/api/client";
+import { formatUserFriendlyError } from "@/lib/errors/humanizeError";
+import { postWorkerForm } from "@/lib/api/client";
 import { canvasToBlob, IMAGE_MIME_MAP } from "@/lib/client-engines/imageClient";
 import { computeFittedBox } from "@/components/shared/ZoomablePreviewFrame";
 import {
@@ -253,7 +254,7 @@ export function BgMaskEditor({
         setHistoryTick((v) => v + 1);
       } catch (err) {
         if (active) {
-          setErrorMsg(err instanceof Error ? err.message : "Failed to initialize mask editor.");
+          setErrorMsg(formatUserFriendlyError(err, locale, "image"));
         }
       } finally {
         if (active) setLoading(false);
@@ -269,6 +270,7 @@ export function BgMaskEditor({
     config.outputFormat,
     currentResultBlob,
     initialAlphaMask,
+    locale,
     onResolveBaseCutout,
     originalFile,
   ]);
@@ -537,13 +539,14 @@ export function BgMaskEditor({
         })
       );
 
-      const res = await fetch(`${getApiBaseUrl()}/api/v1/image/refine-bg`, {
-        method: "POST",
-        body: fd,
-      });
-      if (!res.ok) throw new Error(`AI edge snap failed (${res.status}).`);
-      const refinedBlob = await res.blob();
-      const engineHdr = res.headers.get("X-Engine-Used") || "opencv-grabcut-refined";
+      const workerRes = await postWorkerForm(
+        "/api/v1/image/refine-bg",
+        fd,
+        `${originalFile.name.replace(/\.[^.]+$/, "")}_refined.png`,
+        originalFile.size
+      );
+      const refinedBlob = workerRes.blob;
+      const engineHdr = workerRes.engineUsed || "opencv-grabcut-refined";
 
       const bmp = await createImageBitmap(refinedBlob);
       const c = document.createElement("canvas");
@@ -569,7 +572,7 @@ export function BgMaskEditor({
       setCanRedo(false);
       setHistoryTick((v) => v + 1);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "AI GrabCut snap failed.");
+      setErrorMsg(formatUserFriendlyError(err, locale, "image"));
     } finally {
       setSnapping(false);
     }
@@ -602,7 +605,7 @@ export function BgMaskEditor({
       const outBlob = await canvasToBlob(outC, mime, 0.95);
       onApplyEditedBlob(outBlob, engineTag, alpha.slice());
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to apply edited mask.");
+      setErrorMsg(formatUserFriendlyError(err, locale, "image"));
     } finally {
       setApplying(false);
     }

@@ -55,7 +55,7 @@ npx cap sync android
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Set-Location (Join-Path $mobileDir "android")
-& .\gradlew.bat assembleRelease bundleRelease --no-daemon
+& .\gradlew.bat clean assembleRelease bundleRelease --no-daemon
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $apkSource = Join-Path $mobileDir "android\app\build\outputs\apk\release\app-release.apk"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { formatUserFriendlyError } from "@/lib/errors/humanizeError";
 import { saveExportedBlob } from "@/lib/platform/runtime";
 import {
   AlertCircle,
@@ -257,15 +258,8 @@ export function PipelineBuilder() {
         blob: res.blob,
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Pipeline execution failed.";
-      setErrorMsg(msg);
-      setPipelineProgress({
-        percent: 100,
-        currentFileIndex: steps.length,
-        totalFiles: steps.length,
-        activeLabel: msg,
-        stage: "error",
-      });
+      setErrorMsg(formatUserFriendlyError(err, locale, "pipeline"));
+      setPipelineProgress(null);
     } finally {
       setRunning(false);
     }

@@ -125,6 +125,43 @@ function pullAndroidSharedFiles(): void {
   }
 }
 
+interface WorkerEndpointResponse {
+  base_url?: string;
+  ipc_token?: string;
+  ready?: boolean;
+}
+
+/** Wait briefly when Tauri sidecar cold-extracts before treating worker as offline. */
+export async function ensureDesktopWorkerReady(maxWaitMs = 15000): Promise<void> {
+  const tauri = getTauri();
+  if (!tauri) return;
+  if (resolvedDesktopWorker?.baseUrl) return;
+
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() < deadline) {
+    try {
+      const ep = await tauri.invoke<WorkerEndpointResponse>("get_worker_endpoint");
+      if (ep?.base_url && (ep.ready ?? true)) {
+        resolvedDesktopWorker = {
+          baseUrl: ep.base_url.replace(/\/$/, ""),
+          ipcToken: ep.ipc_token,
+        };
+        if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+          window.dispatchEvent(new CustomEvent("formaknot:worker-config-changed"));
+        }
+        return;
+      }
+    } catch {
+      // retry until deadline while sidecar finishes warming up
+    }
+    await new Promise((r) => setTimeout(r, 400));
+  }
+
+  throw Object.assign(new Error("DESKTOP_WORKER_WARMING_UP"), {
+    code: "desktop_worker_warming_up",
+  });
+}
+
 /** Initialize platform-specific IPC worker endpoints & incoming native OS files. */
 export async function initPlatformRuntime(): Promise<RuntimeWorkerConfig | null> {
   if (initPromise) return initPromise;
@@ -133,10 +170,8 @@ export async function initPlatformRuntime(): Promise<RuntimeWorkerConfig | null>
     const tauri = getTauri();
     if (tauri) {
       try {
-        const ep = await tauri.invoke<{ base_url?: string; ipc_token?: string }>(
-          "get_worker_endpoint"
-        );
-        if (ep?.base_url) {
+        const ep = await tauri.invoke<WorkerEndpointResponse>("get_worker_endpoint");
+        if (ep?.base_url && (ep.ready ?? true)) {
           resolvedDesktopWorker = {
             baseUrl: ep.base_url.replace(/\/$/, ""),
             ipcToken: ep.ipc_token,
@@ -180,6 +215,9 @@ export function resolveRuntimeApiBaseUrl(): string {
   }
   const configured = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
   if (configured) return configured;
+  if (getTauri()) {
+    return "http://127.0.0.1:8000";
+  }
   if (typeof window !== "undefined" && window.location) {
     const proto = window.location.protocol === "https:" ? "https:" : "http:";
     const host = window.location.hostname || "127.0.0.1";

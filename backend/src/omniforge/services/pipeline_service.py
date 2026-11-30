@@ -7,8 +7,6 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-import pymupdf as fitz
-
 from omniforge.exceptions import ValidationError
 from omniforge.schemas import (
     DocumentConvertOptions,
@@ -38,6 +36,7 @@ from omniforge.services.pdf_service import (
     compress_pdf,
     crop_and_nup_pdf,
     merge_pdfs,
+    open_fitz_pdf,
     organize_pdf,
     parse_page_ranges,
     pdf_to_images,
@@ -126,7 +125,7 @@ async def execute_pipeline(
             rot_deg = int(params.get("rotate_deg", 90)) % 360
             p_range = str(params.get("page_range", "all") or "all").strip()
             for src in current_files:
-                doc = fitz.open(src)
+                doc = open_fitz_pdf(src)
                 try:
                     indices = parse_page_ranges(p_range, len(doc))
                 finally:

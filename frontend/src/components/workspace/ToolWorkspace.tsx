@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { formatUserFriendlyError } from "@/lib/errors/humanizeError";
 import { saveExportedBlob } from "@/lib/platform/runtime";
 import {
   AlertCircle,
@@ -339,7 +340,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
       });
       setFormValues(nextVals);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Form inspection failed.");
+      setErrorMsg(formatUserFriendlyError(err, locale, "pdf"));
     } finally {
       setInspectingForm(false);
     }
@@ -1660,13 +1661,30 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
         });
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Processing failed.";
+      const msg = formatUserFriendlyError(err, locale);
       setErrorMsg(msg);
       const errIdx = Object.entries(progressSnapshot)
         .filter(([, st]) => st.stage !== "done")
         .map(([k]) => Number(k));
-      if (errIdx.length > 0) {
-        syncProgress(errIdx, { percent: 100, stage: "error" }, msg);
+      const nextFileProg = { ...progressSnapshot };
+      errIdx.forEach((idx) => {
+        nextFileProg[idx] = { percent: 100, stage: "error" };
+      });
+      setFileProgress(nextFileProg);
+      const doneCount = Object.values(nextFileProg).filter((s) => s.stage === "done").length;
+      if (doneCount > 0) {
+        setOverallProgress({
+          percent: Math.round((doneCount / Math.max(1, files.length)) * 100),
+          currentFileIndex: doneCount,
+          totalFiles: files.length,
+          activeLabel:
+            locale === "id"
+              ? `${doneCount} dari ${files.length} file selesai sebelum proses terhenti`
+              : `${doneCount} of ${files.length} file(s) completed before stopping`,
+          stage: "error",
+        });
+      } else {
+        setOverallProgress(null);
       }
     } finally {
       setProcessing(false);
@@ -1691,7 +1709,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
           : `Purged ${removed} temporary worker workspace(s).`
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Purge failed.");
+      setErrorMsg(formatUserFriendlyError(err, locale, "privacy"));
     }
   };
 

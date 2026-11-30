@@ -130,6 +130,17 @@ def test_pdf_watermark_redact_and_protect_unlock(client: TestClient, sample_pdf:
     assert locked_doc.needs_pass
     locked_doc.close()
 
+    # Locked PDF on compress returns clean 400 + pdf_password_required with CORS header
+    locked_comp_res = client.post(
+        "/api/v1/pdf/compress",
+        headers={"Origin": "http://tauri.localhost"},
+        files={"file": ("locked.pdf", prot_res.content, "application/pdf")},
+        data={"options_json": json.dumps({"mode": "strong"})},
+    )
+    assert locked_comp_res.status_code == 400
+    assert locked_comp_res.json()["error"] == "pdf_password_required"
+    assert locked_comp_res.headers.get("access-control-allow-origin") == "http://tauri.localhost"
+
     unlock_res = client.post(
         "/api/v1/pdf/unlock",
         files={"file": ("locked.pdf", prot_res.content, "application/pdf")},

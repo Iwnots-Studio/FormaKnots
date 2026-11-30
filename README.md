@@ -137,7 +137,7 @@ docker compose up --build
 
 | Release Binary (`v0.2.9`) | Format | Size | Notes |
 | :--- | :--- | :---: | :--- |
-| **`FormaKnot-v0.2.9-windows-x64-setup.exe`** | Windows x64 NSIS Installer | `291.19 MB` | Full offline suite (Tauri v2 + bundled FastAPI & FFmpeg sidecar + OS file associations) |
+| **`FormaKnot-v0.2.9-windows-x64-setup.exe`** | Windows x64 NSIS Installer | `291.18 MB` | Full offline suite (Tauri v2 + bundled FastAPI & FFmpeg sidecar + OS file associations) |
 | **`FormaKnot-v0.2.9-windows-x64-portable.zip`** | Windows x64 Portable Archive | `294.18 MB` | Extract & run `FormaKnot.exe` alongside `formaknot-worker.exe` (zero install) |
 | **`FormaKnot-v0.2.9-android-release.apk`** | Android Signed Release APK | `5.43 MB` | Phone & Tablet (`minSdk 23` / `targetSdk 35`) with Share Sheet + LAN/Docker worker pairing |
 | **`FormaKnot-v0.2.9-android-release.aab`** | Android App Bundle | `5.26 MB` | Play Store-ready bundle; **iOS/iPadOS** Xcode project ready in `apps/mobile/ios/App/` |
@@ -164,10 +164,10 @@ Build from source:
 | :--- | :--- | :--- |
 | **Backend Lint & Types** | `ruff check src tests` · `mypy src` | `All checks passed!` · `0` issues across `39` source files |
 | **Backend Test Suite** | `pytest -v` | **`24 passed`** (`29.29s`) incl. desktop IPC token auth & sidecar bundle |
-| **Frontend Unit & Lint** | `npm test` · `npm run lint` | **`17 passed`** (Vitest) · `0` ESLint errors/warnings |
+| **Frontend Unit & Lint** | `npm test` · `npm run lint` | **`18 passed`** (Vitest) · `0` ESLint errors/warnings |
 | **Web & Native Builds** | `npm run build` · `npm run build:native` | **`49` web routes** + **`49` static export routes** (`frontend/out/`) |
-| **Desktop & Android Releases** | `build-release.ps1` · `apksigner verify` | Windows NSIS (`291.19 MB`) · Portable ZIP (`294.18 MB`) · Signed APK (`5.43 MB`, v1+v2 verified) · AAB (`5.26 MB`) |
-| **E2E & Visual Suite** | `npx playwright test` | **`13 passed`** (`21.5s`) across all routes & `32` live UI screenshots |
+| **Desktop & Android Releases** | `build-release.ps1` · `apksigner verify` | Windows NSIS (`291.18 MB`) · Portable ZIP (`294.18 MB`) · Signed APK (`5.43 MB`, v1+v2 verified) · AAB (`5.26 MB`) |
+| **E2E & Visual Suite** | `npx playwright test` | **`14 passed`** (`25.1s`) across all routes & `32` live UI screenshots |
 
 ---
 

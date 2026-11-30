@@ -89,6 +89,23 @@ def _hex_to_rgb_unit(hex_color: str) -> tuple[float, float, float]:
     return (r, g, b)
 
 
+def open_fitz_pdf(input_path: Path) -> fitz.Document:
+    """Open a PDF with PyMuPDF and reject password-locked or unreadable files cleanly."""
+    try:
+        doc = fitz.open(input_path)
+    except Exception as exc:
+        raise ProcessingError(f"Unable to open PDF: {exc}") from exc
+
+    if getattr(doc, "needs_pass", False):
+        doc.close()
+        raise ValidationError(
+            "This PDF is password-protected. Please unlock it first using "
+            "Unlock PDF before processing.",
+            error_code="pdf_password_required",
+        )
+    return doc
+
+
 def _rewrite_pdf_sync(
     input_path: Path,
     *,
@@ -99,10 +116,7 @@ def _rewrite_pdf_sync(
     flatten: bool,
 ) -> bytes:
     """Compress PDF cleanly via PyMuPDF stream optimization and optional image rewrite."""
-    try:
-        doc = fitz.open(input_path)
-    except Exception as exc:
-        raise ProcessingError(f"Unable to open PDF: {exc}") from exc
+    doc = open_fitz_pdf(input_path)
 
     try:
         if flatten:
@@ -139,7 +153,7 @@ def _rasterize_compact_pdf_sync(
     strip_metadata: bool,
 ) -> bytes:
     """Fallback aggressive PDF compression by re-encoding pages at compact DPI/JPEG."""
-    doc = fitz.open(input_path)
+    doc = open_fitz_pdf(input_path)
     out = fitz.open()
     try:
         scale = dpi / 72.0
@@ -311,7 +325,7 @@ def merge_pdfs(input_paths: list[Path], output_path: Path) -> None:
     merged = fitz.open()
     try:
         for path in input_paths:
-            src = fitz.open(path)
+            src = open_fitz_pdf(path)
             try:
                 merged.insert_pdf(src)
             finally:
@@ -329,7 +343,7 @@ def split_pdf(
     every_n: int | None = None,
 ) -> list[Path]:
     """Split a PDF by explicit page range or fixed ``every_n`` chunks."""
-    doc = fitz.open(input_path)
+    doc = open_fitz_pdf(input_path)
     outputs: list[Path] = []
     try:
         total = len(doc)
@@ -371,7 +385,7 @@ def organize_pdf(
     rotations: dict[int, int] | None = None,
 ) -> None:
     """Reorder, subset, and rotate PDF pages using 1-based page numbers."""
-    doc = fitz.open(input_path)
+    doc = open_fitz_pdf(input_path)
     out = fitz.open()
     rot_map = rotations or {}
     try:
@@ -399,7 +413,7 @@ def watermark_pdf(
     options: PdfWatermarkOptions,
 ) -> None:
     """Apply customizable text watermark across selected PDF pages."""
-    doc = fitz.open(input_path)
+    doc = open_fitz_pdf(input_path)
     try:
         selected = set(parse_page_ranges(options.pages, len(doc)))
         rgb = _hex_to_rgb_unit(options.color_hex)
@@ -468,7 +482,7 @@ def redact_pdf(
     """Permanently redact normalized rectangular regions from PDF pages."""
     if not boxes:
         raise ValidationError("At least one redaction box is required.")
-    doc = fitz.open(input_path)
+    doc = open_fitz_pdf(input_path)
     try:
         total = len(doc)
         touched_pages: set[int] = set()
@@ -504,7 +518,7 @@ def stamp_pdf(
 
     from PIL import Image
 
-    doc = fitz.open(input_path)
+    doc = open_fitz_pdf(input_path)
     images_map = stamp_images or {}
     try:
         for item in annotations:
@@ -580,6 +594,12 @@ def protect_pdf(input_path: Path, output_path: Path, options: PdfProtectOptions)
                     allow=perms,
                 ),
             )
+    except pikepdf.PasswordError as exc:
+        raise ValidationError(
+            "This PDF is already password-protected. Unlock it first before "
+            "changing protection settings.",
+            error_code="pdf_password_required",
+        ) from exc
     except pikepdf.PdfError as exc:
         raise ProcessingError(f"Failed to encrypt PDF: {exc}") from exc
 
@@ -610,7 +630,7 @@ def pdf_to_images(
     if fmt_clean not in {"png", "jpg", "jpeg", "webp"}:
         raise ValidationError(f"Unsupported PDF export image format: {fmt}")
 
-    doc = fitz.open(input_path)
+    doc = open_fitz_pdf(input_path)
     outputs: list[Path] = []
     try:
         indices = parse_page_ranges(page_range, len(doc))
@@ -648,7 +668,7 @@ def _upscale_pdf_sync(
     from PIL import Image
 
     orig_bytes = input_path.stat().st_size
-    doc = fitz.open(input_path)
+    doc = open_fitz_pdf(input_path)
     out = fitz.open()
     try:
         render_dpi = min(400, max(120, options.target_dpi))
@@ -702,7 +722,7 @@ def add_page_numbers(
     options: PdfPageNumberOptions,
 ) -> None:
     """Stamp custom page numbers across all pages of a PDF."""
-    doc = fitz.open(input_path)
+    doc = open_fitz_pdf(input_path)
     try:
         total = len(doc)
         rgb = _hex_to_rgb_unit(options.color_hex)
@@ -734,7 +754,7 @@ def crop_and_nup_pdf(
     options: PdfLayoutOptions,
 ) -> None:
     """Crop PDF page margins and optionally lay out 2-up or 4-up sheets."""
-    doc = fitz.open(input_path)
+    doc = open_fitz_pdf(input_path)
     cropped = fitz.open()
     try:
         has_crop = (
@@ -807,8 +827,8 @@ def compare_pdfs(file_a: Path, file_b: Path, max_pages: int = 8) -> dict[str, An
     """Compare two PDFs page-by-page returning text diffs and highlighted visual diffs."""
     from PIL import Image, ImageChops
 
-    doc_a = fitz.open(file_a)
-    doc_b = fitz.open(file_b)
+    doc_a = open_fitz_pdf(file_a)
+    doc_b = open_fitz_pdf(file_b)
     try:
         pages_a = len(doc_a)
         pages_b = len(doc_b)
@@ -882,7 +902,7 @@ def compare_pdfs(file_a: Path, file_b: Path, max_pages: int = 8) -> dict[str, An
 
 def inspect_pdf_forms(input_path: Path) -> list[dict[str, Any]]:
     """Inspect interactive AcroForm fields across all pages of a PDF."""
-    doc = fitz.open(input_path)
+    doc = open_fitz_pdf(input_path)
     fields: list[dict[str, Any]] = []
     try:
         for page_idx, page in enumerate(doc, start=1):
@@ -909,7 +929,7 @@ def fill_pdf_forms(
     flatten: bool = False,
 ) -> int:
     """Populate interactive AcroForm widget values and optionally flatten them."""
-    doc = fitz.open(input_path)
+    doc = open_fitz_pdf(input_path)
     updated = 0
     try:
         for page in doc:
@@ -967,7 +987,7 @@ def reposition_pdf(
     options: PdfRepositionOptions,
 ) -> None:
     """Reposition, align, scale, rotate, and refit PDF page content inside target sheets."""
-    src_doc = fitz.open(input_path)
+    src_doc = open_fitz_pdf(input_path)
     out_doc = fitz.open()
     try:
         total = len(src_doc)

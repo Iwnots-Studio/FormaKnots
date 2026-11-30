@@ -10,7 +10,7 @@ Dokumen ini menjelaskan cara menginstal, memverifikasi integritas file rilis, me
 
 | Platform | Metode Instalasi | Nama Artefak / Lokasi | Ukuran | Kemampuan Eksekusi |
 | :--- | :--- | :--- | :---: | :--- |
-| **Windows (`x64`) — Installer** | Wizard NSIS (`.exe`) | `FormaKnot-v0.2.9-windows-x64-setup.exe` | `291.19 MB` | **100% Offline Penuh (40/40 alat)**: WebView UI + sidecar FastAPI Python & FFmpeg terpaket lokal. |
+| **Windows (`x64`) — Installer** | Wizard NSIS (`.exe`) | `FormaKnot-v0.2.9-windows-x64-setup.exe` | `291.18 MB` | **100% Offline Penuh (40/40 alat)**: WebView UI + sidecar FastAPI Python & FFmpeg terpaket lokal. |
 | **Windows (`x64`) — Portabel** | Ekstrak ZIP tanpa install | `FormaKnot-v0.2.9-windows-x64-portable.zip` | `294.18 MB` | **100% Offline Penuh (40/40 alat)**: jalankan `FormaKnot.exe` langsung bersama `formaknot-worker.exe`. |
 | **Android (Phone & Tablet)** | Sideload Signed APK / Play AAB | `FormaKnot-v0.2.9-android-release.apk` / `.aab` | `5.43 MB` / `5.26 MB` | **Mode Lokal On-Device** (PDF, Studio, Gambar, QR/OCR, JSON/CSV, `@ffmpeg/ffmpeg` WASM) **+** pairing opsional ke **LAN/Docker/Cloud Worker** via `/privacy`. |
 | **iOS & iPadOS (`iPhone`/`iPad`)** | Build Xcode di macOS / PWA | `apps/mobile/ios/App/App.xcworkspace` | Source | Sama seperti Android (Capacitor 7 WKWebView + OS Share Sheet + Filesystem + LAN Worker pairing). |
@@ -25,9 +25,9 @@ Setiap rilis di GitHub menyertakan berkas `SHA256SUMS.txt`. Pastikan hash berkas
 
 | File Artefak | SHA-256 (`v0.2.9`) |
 | :--- | :--- |
-| `FormaKnot-v0.2.9-windows-x64-setup.exe` | `48c42cd6b1c2eca3907d2416a371c02037c17943889abd6fdef3830431718e10` |
-| `FormaKnot-v0.2.9-windows-x64-portable.zip` | `b99b3e25042c5ad6626be8ea2f81e98e640b44ac25fc07464758dd8f9545b1cf` |
-| `FormaKnot-v0.2.9-android-release.apk` | `3d9f9ee69fcc981ff89527dab266f5e342ce866eb6363b2c4ebe134b7fb37eb9` |
+| `FormaKnot-v0.2.9-windows-x64-setup.exe` | `b9a1859fd5a90550f2d53348cdec40efdd49905bc1d6463e2612a7d6408989b4` |
+| `FormaKnot-v0.2.9-windows-x64-portable.zip` | `58148cf13a921c241dff771c0db77c9d11dd5634672931dfaa484c083f0d8ffe` |
+| `FormaKnot-v0.2.9-android-release.apk` | `917bc433d55989c0a8e313ca0b4dc19001a64a249abfc8f805ada7ea46a7f04d` |
 | `FormaKnot-v0.2.9-android-release.aab` | `86ba0a73ab05d245f816a394ef72bccb50c51d6fdeb77930ae968849d345db12` |
 
 ### Di Windows (PowerShell)
