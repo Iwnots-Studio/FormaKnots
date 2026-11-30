@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { saveExportedBlob } from "@/lib/platform/runtime";
 import {
   ArrowLeft,
   ArrowRight,
@@ -581,12 +582,7 @@ export function PdfStudioWorkspace() {
             <button
               type="button"
               onClick={() => {
-                const url = URL.createObjectURL(outputBlob);
-                const a = document.createElement("a");
-                a.href = url;
-                a.download = `${pdfFile.name.replace(/\.pdf$/i, "")}_studio.pdf`;
-                a.click();
-                setTimeout(() => URL.revokeObjectURL(url), 2000);
+                void saveExportedBlob(outputBlob, `${pdfFile.name.replace(/\.pdf$/i, "")}_studio.pdf`);
               }}
               className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg bg-emerald-700 px-4 text-xs font-bold text-white hover:bg-emerald-800"
             >

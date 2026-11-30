@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">FormaKnot</string>
+    <string name="title_activity_main">FormaKnot</string>
+    <string name="package_name">id.iwnots.formaknot</string>
+    <string name="custom_url_scheme">id.iwnots.formaknot</string>
+</resources>

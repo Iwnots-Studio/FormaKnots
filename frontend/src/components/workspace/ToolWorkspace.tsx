@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { saveExportedBlob } from "@/lib/platform/runtime";
 import {
   AlertCircle,
   Archive,
@@ -1678,12 +1679,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
     const zip = new JSZip();
     results.forEach((r) => zip.file(r.outputFilename, r.outputBlob));
     const zipBlob = await zip.generateAsync({ type: "blob" });
-    const url = URL.createObjectURL(zipBlob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `formaknot_${tool.slug}_batch.zip`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    await saveExportedBlob(zipBlob, `formaknot_${tool.slug}_batch.zip`);
   };
 
   const handlePurgeWorker = async () => {

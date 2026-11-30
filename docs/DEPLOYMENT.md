@@ -105,3 +105,13 @@ docker compose up -d --build
 
 > [!WARNING]
 > Always set `FORMAKNOT_CORS_ORIGINS` strictly to your exact Vercel/Cloudflare/custom frontend origin(s), and ensure your reverse proxy (`nginx client_max_body_size 500M;`) allows large video/PDF uploads when using media tools.
+
+---
+
+## Option 4: Native Desktop (`.exe` / `.dmg` / `.AppImage`) & Mobile/Tablet (`.apk` / `.aab`)
+
+FormaKnot (by IWNOTS) also packages into installable executables using the static export target (`npm run build:native` in `frontend/`):
+- **Desktop (`apps/desktop/`)**: Tauri v2 + PyInstaller FastAPI/FFmpeg sidecar (`FormaKnot-v0.2.9-windows-x64-setup.exe` & `FormaKnot-v0.2.9-windows-x64-portable.zip`).
+- **Mobile & Tablet (`apps/mobile/`)**: Capacitor 7 Android (`FormaKnot-v0.2.9-android-release.apk` / `.aab`) & iOS/iPadOS (`apps/mobile/ios/App`).
+- **Automated Multi-OS Releases**: Push a `v*` tag to trigger [`.github/workflows/release.yml`](../.github/workflows/release.yml) for Windows, macOS, Linux, and Android artifacts.
+- See **[docs/INSTALL.md](./INSTALL.md)** for full end-user installation instructions, SHA-256 verification, and LAN worker pairing.

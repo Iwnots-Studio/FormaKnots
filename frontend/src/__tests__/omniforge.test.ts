@@ -11,6 +11,13 @@ import { supportsVisualCompareSlider } from "@/lib/tools/previewMedia";
 import { PDFDocument } from "pdf-lib";
 import { repositionPdfInBrowser } from "@/lib/client-engines/pdfClient";
 import {
+  appendWorkerTokenQuery,
+  getPlatformKind,
+  getWorkerAuthHeaders,
+  resolveRuntimeApiBaseUrl,
+  setCustomWorkerConfig,
+} from "@/lib/platform/runtime";
+import {
   applyMagicRegionMask,
   compositeAlphaMaskRgba,
   paintBrushMaskStroke,
@@ -291,5 +298,31 @@ describe("Grouped Dashboard Registry & Expanded Pipeline Catalog", () => {
     expect(supportsVisualCompareSlider("remove-background")).toBe(true);
     expect(supportsVisualCompareSlider("universal-upscaler")).toBe(true);
     expect(supportsVisualCompareSlider("watermark-pdf")).toBe(true);
+  });
+
+  it("resolves platform kind and custom worker auth overrides cleanly", () => {
+    const store = new Map<string, string>();
+    Object.defineProperty(globalThis, "window", {
+      value: {
+        location: { protocol: "http:", hostname: "localhost" },
+        localStorage: {
+          getItem: (k: string) => store.get(k) ?? null,
+          setItem: (k: string, v: string) => store.set(k, v),
+          removeItem: (k: string) => store.delete(k),
+        },
+      },
+      configurable: true,
+    });
+
+    expect(getPlatformKind()).toBe("web");
+    setCustomWorkerConfig("http://192.168.1.50:8000/", "lan-secret-123");
+    expect(resolveRuntimeApiBaseUrl()).toBe("http://192.168.1.50:8000");
+    expect(getWorkerAuthHeaders()).toEqual({ "X-FormaKnot-Token": "lan-secret-123" });
+    expect(appendWorkerTokenQuery("http://192.168.1.50:8000/api/v1/jobs/j1/events")).toBe(
+      "http://192.168.1.50:8000/api/v1/jobs/j1/events?token=lan-secret-123",
+    );
+    setCustomWorkerConfig(null, null);
+    expect(getWorkerAuthHeaders()).toEqual({});
+    expect(resolveRuntimeApiBaseUrl()).toBe("http://localhost:8000");
   });
 });

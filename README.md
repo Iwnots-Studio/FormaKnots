@@ -131,15 +131,43 @@ docker compose up --build
 
 ---
 
+### Option C — Native Desktop (`.exe` / `.zip`), Tablet & Android Mobile (`.apk` / `.aab`)
+
+> **[Download Prebuilt Releases (`v0.2.9`) on GitHub](https://github.com/Iwnots-Studio/FormaKnots/releases/tag/v0.2.9)** · **[Full End-User & Developer Installation Guide → `docs/INSTALL.md`](./docs/INSTALL.md)**
+
+| Release Binary (`v0.2.9`) | Format | Size | Notes |
+| :--- | :--- | :---: | :--- |
+| **`FormaKnot-v0.2.9-windows-x64-setup.exe`** | Windows x64 NSIS Installer | `291.19 MB` | Full offline suite (Tauri v2 + bundled FastAPI & FFmpeg sidecar + OS file associations) |
+| **`FormaKnot-v0.2.9-windows-x64-portable.zip`** | Windows x64 Portable Archive | `294.18 MB` | Extract & run `FormaKnot.exe` alongside `formaknot-worker.exe` (zero install) |
+| **`FormaKnot-v0.2.9-android-release.apk`** | Android Signed Release APK | `5.43 MB` | Phone & Tablet (`minSdk 23` / `targetSdk 35`) with Share Sheet + LAN/Docker worker pairing |
+| **`FormaKnot-v0.2.9-android-release.aab`** | Android App Bundle | `5.26 MB` | Play Store-ready bundle; **iOS/iPadOS** Xcode project ready in `apps/mobile/ios/App/` |
+| **`SHA256SUMS.txt`** | Checksums | `423 B` | SHA-256 verification digests for all release assets |
+
+Build from source:
+- **Windows Desktop Release (NSIS Setup + Portable ZIP)**:
+  ```powershell
+  cd backend && .\.venv\Scripts\python.exe scripts\build_sidecar.py
+  cd ..\apps\desktop && npm install
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version "0.2.9"
+  ```
+- **Android Signed Release APK/AAB & iOS/iPadOS (`apps/mobile/ios/`)**:
+  ```powershell
+  cd apps\mobile && npm install
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version "0.2.9"
+  ```
+
+---
+
 ## Verification Status (`v0.2.9`)
 
 | Layer | Command | Verified Result |
 | :--- | :--- | :--- |
-| **Backend Lint & Types** | `ruff check src tests` · `mypy src` | `All checks passed!` · `0` issues across `38` source files |
-| **Backend Test Suite** | `pytest -v` | **`23 passed`** (`24.90s`) |
-| **Frontend Unit & Lint** | `npm test` · `npm run lint` | **`16 passed`** (Vitest) · `0` ESLint errors/warnings |
-| **Production Build** | `npm run build` | **`49` static/SSG routes** compiled cleanly (Next.js 16.4.6 Turbopack) |
-| **E2E & Visual Suite** | `npx playwright test` | **`13 passed`** (`24.9s`) across all routes & `32` live UI screenshots |
+| **Backend Lint & Types** | `ruff check src tests` · `mypy src` | `All checks passed!` · `0` issues across `39` source files |
+| **Backend Test Suite** | `pytest -v` | **`24 passed`** (`29.29s`) incl. desktop IPC token auth & sidecar bundle |
+| **Frontend Unit & Lint** | `npm test` · `npm run lint` | **`17 passed`** (Vitest) · `0` ESLint errors/warnings |
+| **Web & Native Builds** | `npm run build` · `npm run build:native` | **`49` web routes** + **`49` static export routes** (`frontend/out/`) |
+| **Desktop & Android Releases** | `build-release.ps1` · `apksigner verify` | Windows NSIS (`291.19 MB`) · Portable ZIP (`294.18 MB`) · Signed APK (`5.43 MB`, v1+v2 verified) · AAB (`5.26 MB`) |
+| **E2E & Visual Suite** | `npx playwright test` | **`13 passed`** (`21.5s`) across all routes & `32` live UI screenshots |
 
 ---
 
@@ -147,6 +175,7 @@ docker compose up --build
 
 | Document | Description |
 | :--- | :--- |
+| [docs/INSTALL.md](./docs/INSTALL.md) | **End-User & Developer Installation Guide** (`Windows`, `Android`, `iOS/iPadOS`, `macOS/Linux`, `SHA-256`, `LAN Worker`) |
 | [docs/PREVIEW.md](./docs/PREVIEW.md) | **All-Pages Visual Preview Gallery** (`32` live screenshots across all routes & tools) |
 | [docs/README.md](./docs/README.md) | Documentation hub index |
 | [docs/SETUP.md](./docs/SETUP.md) | Environment setup, dual-mode host fallbacks & Docker instructions |

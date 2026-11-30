@@ -1,6 +1,8 @@
 import type { MetadataRoute } from "next";
 import { TOOLS_REGISTRY } from "@/lib/tools/registry";
 
+export const dynamic = "force-static";
+
 export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
   const now = new Date();

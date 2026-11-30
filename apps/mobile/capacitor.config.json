@@ -1,0 +1,13 @@
+{
+  "appId": "id.iwnots.formaknot",
+  "appName": "FormaKnot",
+  "webDir": "../../frontend/out",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": true
+    }
+  }
+}

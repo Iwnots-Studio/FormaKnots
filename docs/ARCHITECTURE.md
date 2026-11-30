@@ -37,3 +37,35 @@ flowchart TD
 - **Background TTL Sweeper**: FastAPI lifespan runs an async background sweeper (`interval=300s`, `TTL=900s`) plus `DELETE /api/v1/privacy/purge` for instant user-initiated cleanup.
 - **EXIF / XMP Inspection & Removal**: `privacy_service.py` parses PDF `Info`/XMP, Pillow EXIF/GPS tags, and FFprobe container tags before stripping them cleanly.
 - **Zero-Login Persistence**: Processed history (`historyDb.ts` via IndexedDB) and custom presets/pipelines (`localStorage`) remain 100% client-side.
+
+---
+
+## 4. Multi-Platform Native Application Architecture (`Desktop`, `Tablet`, `Mobile`)
+
+FormaKnot uses a **Dual-Target Frontend + Runtime Adapter** (`frontend/src/lib/platform/runtime.ts`) so a single Next.js 16 codebase powers the live web platform, native Desktop executables, and Android/iOS mobile & tablet apps without maintaining forked UI codebases.
+
+```mermaid
+flowchart LR
+    UI["Shared Next.js 16 App Router UI + 40 Tools + PDF Studio + 23-Step Pipeline"]
+    UI -->|"next build (.next)"| WEB["Web / SSR / PWA (Vercel / Cloudflare / Docker)"]
+    UI -->|"FORMAKNOT_BUILD_TARGET=native (.next-native -> out/)"| STATIC["Static Bundle (frontend/out/)"]
+    STATIC --> TAURI["apps/desktop/ (Tauri v2 Native Shell + OS Save Dialog + Launch Args)"]
+    TAURI -->|"127.0.0.1 ephemeral --port 0 + X-FormaKnot-Token"| SIDECAR["Bundled PyInstaller FastAPI + FFmpeg Sidecar"]
+    STATIC --> CAP["apps/mobile/ (Capacitor 7 Android APK/AAB & iOS/iPadOS Xcode)"]
+    CAP -->|"Files & Share Bridge (FormaKnotAndroid + Filesystem/Share)"| ONDEV["On-Device WASM / PDF / Canvas + Optional LAN/Cloud Worker (/privacy)"]
+```
+
+### Key Native Components
+1. **Isolated Dual-Target Next Build (`frontend/next.config.ts`)**:
+   - Web mode (`npm run build`) compiles standard SSR/Standalone bundles into `frontend/.next/`.
+   - Native mode (`npm run build:native` with `FORMAKNOT_BUILD_TARGET=native`) compiles static HTML/JS/CSS into isolated `frontend/.next-native/` and exports `frontend/out/` (`trailingSlash: true`, `images.unoptimized: true`), preventing native builds from overwriting server artifacts.
+2. **Runtime Platform Adapter (`frontend/src/lib/platform/runtime.ts`)**:
+   - Detects `"web"`, `"tauri"`, or `"capacitor"` at runtime.
+   - Routes API requests through `resolveRuntimeApiBaseUrl()` and automatically injects `X-FormaKnot-Token` headers (`workerFetch`, `xhrUpload`, `?token=` for SSE `EventSource`).
+   - Unifies file exports (`saveExportedBlob()`) across Web `<a download>`, Tauri native OS Save Dialog (`save_exported_file`), and Capacitor Android/iOS (`@capacitor/filesystem` cache write + `@capacitor/share` native sheet).
+3. **Desktop Sidecar IPC Security (`apps/desktop/src-tauri/src/main.rs`, `backend/src/omniforge/sidecar_entry.py`)**:
+   - Launches `formaknot-worker` hidden with `--port 0 --port-file --ipc-token <uuid>` so multiple instances never collide and external browser tabs cannot access the local loopback worker without `X-FormaKnot-Token`.
+   - `build_sidecar.py` bundles `ffmpeg` and `ffprobe` inside frozen PyInstaller `_MEIPASS` and purges `%LOCALAPPDATA%\id.iwnots.formaknot\tmp` on exit.
+4. **Mobile & Tablet Intents + Optional Worker Pairing (`apps/mobile/`, `WorkerConnectionCard.tsx`)**:
+   - Android (`MainActivity.java` + `AndroidManifest.xml`) intercepts `ACTION_SEND`, `ACTION_SEND_MULTIPLE`, and `ACTION_VIEW` intents and streams incoming content URIs via `FormaKnotAndroid.takePendingSharedFiles()` into `StagedFilesContext`.
+   - Users can keep execution 100% on-device or pair their tablet/phone to a LAN/Docker/Cloud worker on `/privacy`.

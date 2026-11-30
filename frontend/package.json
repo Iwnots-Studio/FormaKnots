@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build",
+    "build:native": "node -e \"process.env.FORMAKNOT_BUILD_TARGET='native'; require('child_process').execSync('npx next build', {stdio:'inherit'})\"",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",

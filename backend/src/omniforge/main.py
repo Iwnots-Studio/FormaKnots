@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+import hmac
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -45,6 +46,34 @@ def create_app() -> FastAPI:
         openapi_url=f"{settings.api_v1_prefix}/openapi.json",
         lifespan=lifespan,
     )
+
+    @app.middleware("http")
+    async def verify_ipc_token(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        expected = settings.ipc_token
+        if (
+            expected
+            and request.method != "OPTIONS"
+            and request.url.path.startswith(settings.api_v1_prefix)
+            and not request.url.path.endswith("/health")
+        ):
+            provided = (
+                request.headers.get("X-FormaKnot-Token")
+                or request.query_params.get("token")
+                or ""
+            )
+            if not hmac.compare_digest(provided, expected):
+                return JSONResponse(
+                    status_code=401,
+                    content={
+                        "error": "unauthorized_ipc",
+                        "message": "Invalid or missing desktop IPC token.",
+                        "details": {},
+                    },
+                )
+        return await call_next(request)
 
     app.add_middleware(
         CORSMiddleware,

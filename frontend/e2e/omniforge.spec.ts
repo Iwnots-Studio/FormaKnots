@@ -326,7 +326,8 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
 
   test("Command Palette (Ctrl+K), Shareable Config URL, Favicon & Compare PDF", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
     // Trigger Ctrl+K Command Palette after React hydration settles
     await page.locator("h1").click();

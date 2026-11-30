@@ -2,6 +2,7 @@
 
 import importlib.util
 import shutil
+import sys
 from dataclasses import asdict, dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -25,8 +26,20 @@ _COMMON_BINARY_CANDIDATES: dict[str, list[Path]] = {
 }
 
 
+def _bundled_binary_dirs() -> list[Path]:
+    """Return bundled binary directories when running inside a packaged desktop sidecar."""
+    dirs: list[Path] = []
+    if getattr(sys, "frozen", False):
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            dirs.extend([Path(meipass) / "bin", Path(meipass)])
+        exe_dir = Path(sys.executable).resolve().parent
+        dirs.extend([exe_dir / "bin", exe_dir])
+    return dirs
+
+
 def find_binary(*names: str, extra_key: str | None = None) -> str | None:
-    """Locate an executable binary on PATH or well-known installation paths.
+    """Locate an executable binary inside bundled sidecar dirs, PATH, or install paths.
 
     Args:
         *names: Executable names to resolve via ``shutil.which``.
@@ -35,6 +48,12 @@ def find_binary(*names: str, extra_key: str | None = None) -> str | None:
     Returns:
         Absolute executable path string if found, otherwise ``None``.
     """
+    for base in _bundled_binary_dirs():
+        for name in names:
+            for ext in ("", ".exe"):
+                candidate = base / f"{name}{ext}"
+                if candidate.is_file():
+                    return str(candidate)
     for name in names:
         resolved = shutil.which(name)
         if resolved:

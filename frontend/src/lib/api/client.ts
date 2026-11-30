@@ -1,10 +1,22 @@
+import {
+  appendWorkerTokenQuery,
+  getWorkerAuthHeaders,
+  resolveRuntimeApiBaseUrl,
+} from "@/lib/platform/runtime";
+
 export function getApiBaseUrl(): string {
-  const configured = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
-  if (configured) return configured;
-  if (typeof window !== "undefined") {
-    return `${window.location.protocol}//${window.location.hostname}:8000`;
+  return resolveRuntimeApiBaseUrl();
+}
+
+function workerFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  for (const [k, v] of Object.entries(getWorkerAuthHeaders())) {
+    headers.set(k, v);
   }
-  return "http://localhost:8000";
+  return fetch(`${getApiBaseUrl()}${path}`, {
+    ...init,
+    headers,
+  });
 }
 
 export interface WorkerProcessedResult {
@@ -47,7 +59,7 @@ function parseFilename(contentDisposition: string | null, fallback: string): str
 
 export async function fetchWorkerCapabilities(): Promise<CapabilitiesStatus | null> {
   try {
-    const res = await fetch(`${getApiBaseUrl()}/api/v1/capabilities`, {
+    const res = await workerFetch("/api/v1/capabilities", {
       cache: "no-store",
     });
     if (!res.ok) return null;
@@ -130,7 +142,7 @@ export async function postWorkerForm(
   onProgress?: (info: TransferProgressInfo) => void
 ): Promise<WorkerProcessedResult> {
   if (!onProgress || typeof XMLHttpRequest === "undefined") {
-    const res = await fetch(`${getApiBaseUrl()}${endpoint}`, {
+    const res = await workerFetch(endpoint, {
       method: "POST",
       body: formData,
     });
@@ -146,6 +158,9 @@ export async function postWorkerForm(
   return new Promise<WorkerProcessedResult>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${getApiBaseUrl()}${endpoint}`, true);
+    for (const [k, v] of Object.entries(getWorkerAuthHeaders())) {
+      xhr.setRequestHeader(k, v);
+    }
     xhr.responseType = "blob";
 
     let simPercent = 60;
@@ -215,7 +230,7 @@ export async function postWorkerForm(
 }
 
 export async function purgeServerTempFiles(): Promise<number> {
-  const res = await fetch(`${getApiBaseUrl()}/api/v1/privacy/purge`, {
+  const res = await workerFetch("/api/v1/privacy/purge", {
     method: "DELETE",
   });
   if (!res.ok) {
@@ -232,7 +247,7 @@ export async function inspectFileMetadataOnWorker(file: File): Promise<{
 }> {
   const fd = new FormData();
   fd.append("file", file);
-  const res = await fetch(`${getApiBaseUrl()}/api/v1/privacy/inspect`, {
+  const res = await workerFetch("/api/v1/privacy/inspect", {
     method: "POST",
     body: fd,
   });
@@ -265,7 +280,7 @@ export async function comparePdfsOnWorker(fileA: File, fileB: File): Promise<Pdf
   const fd = new FormData();
   fd.append("file_a", fileA);
   fd.append("file_b", fileB);
-  const res = await fetch(`${getApiBaseUrl()}/api/v1/pdf/compare`, {
+  const res = await workerFetch("/api/v1/pdf/compare", {
     method: "POST",
     body: fd,
   });
@@ -289,7 +304,7 @@ export async function inspectPdfFormsOnWorker(file: File): Promise<{
 }> {
   const fd = new FormData();
   fd.append("file", file);
-  const res = await fetch(`${getApiBaseUrl()}/api/v1/pdf/forms/inspect`, {
+  const res = await workerFetch("/api/v1/pdf/forms/inspect", {
     method: "POST",
     body: fd,
   });
@@ -318,7 +333,7 @@ export async function startMediaJob(
   const fd = new FormData();
   fd.append("file", file);
   fd.append("options_json", JSON.stringify(options));
-  const res = await fetch(`${getApiBaseUrl()}/api/v1/jobs/media`, {
+  const res = await workerFetch("/api/v1/jobs/media", {
     method: "POST",
     body: fd,
   });
@@ -334,7 +349,7 @@ export function subscribeMediaJobEvents(
   onEvent: (evt: MediaJobProgressEvent) => void,
   onError?: (err: Error) => void
 ): () => void {
-  const es = new EventSource(`${getApiBaseUrl()}/api/v1/jobs/${jobId}/events`);
+  const es = new EventSource(appendWorkerTokenQuery(`${getApiBaseUrl()}/api/v1/jobs/${jobId}/events`));
   es.onmessage = (msg) => {
     try {
       const parsed = JSON.parse(msg.data) as MediaJobProgressEvent;
@@ -354,7 +369,7 @@ export function subscribeMediaJobEvents(
 }
 
 export async function cancelMediaJob(jobId: string): Promise<void> {
-  await fetch(`${getApiBaseUrl()}/api/v1/jobs/${jobId}/cancel`, {
+  await workerFetch(`/api/v1/jobs/${jobId}/cancel`, {
     method: "POST",
   });
 }
@@ -364,7 +379,7 @@ export async function downloadMediaJob(
   fallbackFilename: string,
   originalBytesFallback: number
 ): Promise<WorkerProcessedResult> {
-  const res = await fetch(`${getApiBaseUrl()}/api/v1/jobs/${jobId}/download`);
+  const res = await workerFetch(`/api/v1/jobs/${jobId}/download`);
   if (!res.ok) {
     throw new Error(await extractWorkerError(res, "Media download failed"));
   }

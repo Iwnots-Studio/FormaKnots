@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, Download, Eye, Info, Wand2 } from "lucide-react";
 import { useAppPrefs } from "@/lib/i18n/I18nProvider";
 import { formatBytes } from "@/lib/tools/autoDetect";
+import { saveExportedBlob } from "@/lib/platform/runtime";
 import { resolveBlobPreview, type ResolvedBlobPreview } from "@/lib/tools/previewMedia";
 import { PdfSlidesPreviewStage } from "@/components/shared/PdfSlidesPreviewStage";
 import { ZoomablePreviewStage } from "@/components/shared/ZoomablePreviewFrame";
@@ -83,12 +84,7 @@ export function BeforeAfterInspector({
   }, [item, showCompareSlider]);
 
   const downloadOne = () => {
-    const url = URL.createObjectURL(item.outputBlob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = item.outputFilename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    void saveExportedBlob(item.outputBlob, item.outputFilename);
   };
 
   return (

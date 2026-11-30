@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ShieldCheck, Server, Trash2 } from "lucide-react";
+import { WorkerConnectionCard } from "@/components/platform/WorkerConnectionCard";
 
 export const metadata: Metadata = {
   title: "Privacy Architecture & Zero-Upload Transparency",
@@ -43,6 +44,8 @@ export default function PrivacyPage() {
           </p>
         </div>
       </div>
+
+      <WorkerConnectionCard />
     </div>
   );
 }

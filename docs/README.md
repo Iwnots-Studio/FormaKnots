@@ -6,6 +6,7 @@ Welcome to the central technical documentation for **FormaKnot** by **IWNOTS** *
 
 | Document | Purpose |
 | :--- | :--- |
+| [INSTALL.md](./INSTALL.md) | **End-User & Release Installation Guide** — Windows Installer (`.exe`), Portable ZIP, Android `.apk`/`.aab`, iOS/iPadOS Xcode, macOS/Linux builds, SHA-256 verification & LAN worker pairing. |
 | [PREVIEW.md](./PREVIEW.md) | **Visual All-Pages Preview Gallery** showcasing all `32` live screenshots across `/`, `/studio`, `/pipeline`, `/history`, `/privacy`, `/compare/formaknot-vs-smallpdf`, and every `/tools/[slug]` category. |
 | [SETUP.md](./SETUP.md) | Prerequisites, local Python `.venv` + Next.js dev setup, Docker Compose full-stack setup, and troubleshooting. |
 | [DEPLOYMENT.md](./DEPLOYMENT.md) | Production deployment blueprints for **Vercel**, **Cloudflare Workers** (`@opennextjs/cloudflare`), and **Docker Backend Workers** (Cloud Run / Fly.io / Railway / VPS). |

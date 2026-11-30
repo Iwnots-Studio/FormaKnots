@@ -10,6 +10,7 @@ import {
   type HistoryRecord,
 } from "@/lib/storage/historyDb";
 import { formatBytes } from "@/lib/tools/autoDetect";
+import { saveExportedBlob } from "@/lib/platform/runtime";
 import { purgeServerTempFiles } from "@/lib/api/client";
 
 export default function HistoryPage() {
@@ -105,12 +106,7 @@ export default function HistoryPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    const url = URL.createObjectURL(item.blob);
-                    const a = document.createElement("a");
-                    a.href = url;
-                    a.download = item.fileName;
-                    a.click();
-                    setTimeout(() => URL.revokeObjectURL(url), 2000);
+                    void saveExportedBlob(item.blob, item.fileName);
                   }}
                   className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700"
                 >

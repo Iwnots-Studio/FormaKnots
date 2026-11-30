@@ -1,0 +1,15 @@
+{
+  "name": "formaknot-desktop",
+  "version": "0.2.9",
+  "private": true,
+  "description": "FormaKnot by IWNOTS Desktop Executable Suite (Tauri v2 + FastAPI Sidecar)",
+  "scripts": {
+    "build:frontend": "cd ../../frontend && npm run build:native",
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0"
+  }
+}

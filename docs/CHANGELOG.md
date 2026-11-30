@@ -15,14 +15,28 @@
   - Added E2E visual captures for all previously missing routes & tool categories (`/history`, `/privacy`, `/compare/formaknot-vs-smallpdf`, `/pipeline` catalog view, `/tools/watermark-pdf`, `/tools/pdf-layout`, `/tools/data-to-pdf`, `/tools/ebook-converter`, `/tools/favicon-generator`, `/tools/audio-converter`, `/tools/ocr-extract`, `/tools/protect-pdf`) — totaling **32 live screenshots** in `docs/screenshots/`.
   - Created standalone [docs/PREVIEW.md](./PREVIEW.md) organizing all 32 live screenshots across every route and category, and added a highlighted showcase overview inside root `README.md`.
 
+- **Multi-Platform Native Executables (`apps/desktop/` Tauri v2 + PyInstaller Sidecar, `apps/mobile/` Capacitor 7 Android + iOS/iPadOS)**:
+  - **Static Export & Platform Adapter (`frontend/src/lib/platform/runtime.ts`, `next.config.ts`, `client.ts`)**: Added dual-target `build:native` (`FORMAKNOT_BUILD_TARGET=native`, isolated `distDir: ".next-native"`, `output: "export"` into `frontend/out/`), `force-static` on `robots.ts` & `sitemap.ts`, unified `saveExportedBlob()` (native OS Save Dialog on Desktop, Capacitor Filesystem + OS Share Sheet on Android/iOS), `share_target` & `file_handlers` in `manifest.webmanifest`, `StagedFilesContext` `"formaknot:native-files"` listener, and `<WorkerConnectionCard />` on `/privacy` for LAN/Docker remote pairing.
+  - **Bundled Python FastAPI + FFmpeg Sidecar (`sidecar_entry.py`, `build_sidecar.py`, `config.py`, `main.py`, `capabilities.py`)**: Added ephemeral `--port 0` / `--port-file` socket binding, `X-FormaKnot-Token` / `?token=` IPC auth guard, PyInstaller single-file sidecar packaging (`formaknot-worker-x86_64-pc-windows-msvc.exe`, `291.35 MB`) with bundled `ffmpeg.exe` & `ffprobe.exe` resolved inside frozen `_MEIPASS`.
+  - **Desktop Executable (`apps/desktop/`) & Mobile/Tablet App (`apps/mobile/`)**:
+    - Built Tauri v2 Desktop Windows installer **`FormaKnot-v0.2.9-windows-x64-setup.exe`** (`291.19 MB`) and Portable Windows bundle **`FormaKnot-v0.2.9-windows-x64-portable.zip`** (`294.18 MB`, pairing `FormaKnot.exe` + `formaknot-worker.exe`) with OS file associations and clean shutdown cleanup.
+    - Scaffolded Capacitor 7 `android` & `ios` apps with `ACTION_SEND`/`ACTION_SEND_MULTIPLE`/`ACTION_VIEW` intents + `MainActivity` ContentResolver bridge; configured optional PKCS12 release signing in `apps/mobile/android/app/build.gradle` and built signed **`FormaKnot-v0.2.9-android-release.apk`** (`5.43 MB`, v1+v2 verified by `apksigner`) and **`FormaKnot-v0.2.9-android-release.aab`** (`5.26 MB`) plus `SHA256SUMS.txt`.
+  - **Release Documentation & CI Automation (`docs/INSTALL.md`, `.github/workflows/release.yml`)**:
+    - Authored complete multi-platform end-user & developer installation manual [docs/INSTALL.md](./INSTALL.md) (Windows Installer & Portable ZIP, Android `.apk`, iOS/iPadOS Xcode, macOS/Linux, SHA-256 verification, and LAN Worker pairing via `/privacy`), expanded [docs/ARCHITECTURE.md](./ARCHITECTURE.md) with the multi-platform native architecture diagram, and added [`.github/workflows/release.yml`](../.github/workflows/release.yml) for automated multi-OS tag builds (`windows-latest`, `macos-latest`, `ubuntu-24.04`, Android).
+
 ### Verified
 - `ruff check src tests`: `All checks passed!`
-- `mypy src`: `Success: no issues found in 38 source files`
-- `pytest -v`: `23 passed, 2 warnings in 24.90s`
-- `npm test` (Vitest): `16 passed`
+- `mypy src`: `Success: no issues found in 39 source files`
+- `pytest -v`: `24 passed, 2 warnings in 29.29s` (incl. `test_desktop_ipc_token_enforcement`)
+- `npm test` (Vitest): `17 passed` (incl. `runtime.ts` custom worker/header overrides)
 - `npm run lint` (ESLint): `0 errors, 0 warnings`
-- `npm run build` (Next.js 16.4.6 Turbopack): `49` static/SSG routes built cleanly (`/compare/formaknot-vs-smallpdf` included)
-- `npx playwright test`: `13 passed (24.9s)` across all routes & `32` live UI screenshots
+- `npm run build` & `npm run build:native`: `49` web routes + `49` static export routes (`frontend/out/`)
+- Release binaries verified & checksummed (`releases/v0.2.9/SHA256SUMS.txt`):
+  - `FormaKnot-v0.2.9-windows-x64-setup.exe` (`291.19 MB`)
+  - `FormaKnot-v0.2.9-windows-x64-portable.zip` (`294.18 MB`)
+  - `FormaKnot-v0.2.9-android-release.apk` (`5.43 MB`, `apksigner verify` v1+v2 `true`)
+  - `FormaKnot-v0.2.9-android-release.aab` (`5.26 MB`)
+- `npx playwright test`: `13 passed` across all routes & `32` live UI screenshots
 
 ## [0.2.8] - 2026-11-30
 

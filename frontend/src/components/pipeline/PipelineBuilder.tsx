@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { saveExportedBlob } from "@/lib/platform/runtime";
 import {
   AlertCircle,
   ArrowDown,
@@ -576,12 +577,7 @@ export function PipelineBuilder() {
                 <button
                   type="button"
                   onClick={() => {
-                    const url = URL.createObjectURL(output.blob);
-                    const a = document.createElement("a");
-                    a.href = url;
-                    a.download = output.filename;
-                    a.click();
-                    setTimeout(() => URL.revokeObjectURL(url), 2000);
+                    void saveExportedBlob(output.blob, output.filename);
                   }}
                   className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg bg-emerald-700 px-4 text-xs font-bold text-white hover:bg-emerald-800"
                 >

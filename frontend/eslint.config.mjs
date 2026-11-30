@@ -7,6 +7,7 @@ const eslintConfig = [
   {
     ignores: [
       ".next/**",
+      ".next-native/**",
       ".open-next/**",
       "out/**",
       "playwright-report/**",
