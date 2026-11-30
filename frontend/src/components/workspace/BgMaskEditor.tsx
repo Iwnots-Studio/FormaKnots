@@ -17,6 +17,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import { useAppPrefs } from "@/lib/i18n/I18nProvider";
 import { formatUserFriendlyError } from "@/lib/errors/humanizeError";
 import { postWorkerForm } from "@/lib/api/client";
 import { canvasToBlob, IMAGE_MIME_MAP } from "@/lib/client-engines/imageClient";
@@ -90,6 +91,7 @@ export function BgMaskEditor({
   onApplyEditedBlob,
   onCancel,
 }: BgMaskEditorProps) {
+  const { preferLocalEngine } = useAppPrefs();
   const [tool, setTool] = useState<BgEditToolMode>("magic-restore");
   const [brushRadius, setBrushRadius] = useState(24);
   const [magicTolerance, setMagicTolerance] = useState(34);
@@ -860,7 +862,7 @@ export function BgMaskEditor({
           )}
         </div>
 
-        {!strictBrowserOnly && (
+        {!strictBrowserOnly && !preferLocalEngine && (
           <button
             type="button"
             onClick={handleAiGrabCutSnap}

@@ -19,8 +19,11 @@
   - **Static Export & Platform Adapter (`frontend/src/lib/platform/runtime.ts`, `next.config.ts`, `client.ts`)**: Added dual-target `build:native` (`FORMAKNOT_BUILD_TARGET=native`, isolated `distDir: ".next-native"`, `output: "export"` into `frontend/out/`), `force-static` on `robots.ts` & `sitemap.ts`, unified `saveExportedBlob()` (native OS Save Dialog on Desktop, Capacitor Filesystem + OS Share Sheet on Android/iOS), `share_target` & `file_handlers` in `manifest.webmanifest`, `StagedFilesContext` `"formaknot:native-files"` listener, and `<WorkerConnectionCard />` on `/privacy` for LAN/Docker remote pairing.
   - **Bundled Python FastAPI + FFmpeg Sidecar (`sidecar_entry.py`, `build_sidecar.py`, `config.py`, `main.py`, `capabilities.py`)**: Added ephemeral `--port 0` / `--port-file` socket binding, `X-FormaKnot-Token` / `?token=` IPC auth guard, PyInstaller single-file sidecar packaging (`formaknot-worker-x86_64-pc-windows-msvc.exe`, `291.35 MB`) with bundled `ffmpeg.exe` & `ffprobe.exe` resolved inside frozen `_MEIPASS`.
   - **Desktop Executable (`apps/desktop/`) & Mobile/Tablet App (`apps/mobile/`)**:
-    - Built Tauri v2 Desktop Windows installer **`FormaKnot-v0.2.9-windows-x64-setup.exe`** (`291.18 MB`) and Portable Windows bundle **`FormaKnot-v0.2.9-windows-x64-portable.zip`** (`294.18 MB`, pairing `FormaKnot.exe` + `formaknot-worker.exe`) with OS file associations, `25s` cold-start sidecar readiness retry, and full Windows process-tree shutdown cleanup (`taskkill /T /F`).
+    - Built Tauri v2 Desktop Windows installer **`FormaKnot-v0.2.9-windows-x64-setup.exe`** (`291.18 MB`) and Portable Windows bundle **`FormaKnot-v0.2.9-windows-x64-portable.zip`** (`294.50 MB`, pairing `FormaKnot.exe` + `formaknot-worker.exe`) with OS file associations, `25s` cold-start sidecar readiness retry, and full Windows process-tree shutdown cleanup (`taskkill /T /F`).
     - Scaffolded Capacitor 7 `android` & `ios` apps with `ACTION_SEND`/`ACTION_SEND_MULTIPLE`/`ACTION_VIEW` intents + `MainActivity` ContentResolver bridge; configured optional PKCS12 release signing in `apps/mobile/android/app/build.gradle` and built signed **`FormaKnot-v0.2.9-android-release.apk`** (`5.43 MB`, v1+v2 verified by `apksigner`) and **`FormaKnot-v0.2.9-android-release.aab`** (`5.26 MB`) plus `SHA256SUMS.txt`.
+  - **Android Worker Auto-Detection, Expanded Client Engines & Automatic On-Device Fallback (`runtime.ts`, `I18nProvider.tsx`, `pdfExtendedClient.ts`, `archiveClient.ts`, `pipelineClient.ts`)**:
+    - Resolved Capacitor WebView failures where Hybrid tools defaulted to `https://localhost:8000` despite no local Python server on Android: added SSR-safe `workerAvailable` / `preferLocalEngine` state (`probeWorkerAvailability()`, skipping `localhost` probe on Capacitor unless a LAN/Cloud worker is saved in `/privacy`) plus automatic mid-session `network_unreachable` fallback across `ToolWorkspace`, `PdfStudioWorkspace`, `PipelineBuilder`, and `BgMaskEditor`.
+    - Upgraded 12 additional tools from `server` to `hybrid` on-device engines (`compress-pdf`, `target-size-pdf`, `archive-optimizer`, `page-numbers-pdf`, `pdf-layout`, `pdf-form-filler`, `upscale-pdf`, `markdown-to-pdf`, `pdf-to-text`, `ebook-converter`, `favicon-generator`, `compare-pdf`) plus multi-page PDF OCR, image EXIF stripping, Studio redactions, and client `PipelineBuilder` chaining — letting **32/40 tools + `/studio` + `/pipeline`** run directly on Android while guiding users cleanly to `/privacy` for the remaining 8 Office/AES-256 tools.
   - **Layperson-Friendly Error Handling, Single Alert UX & Protected PDF CORS Fix (`humanizeError.ts`, `main.py`, `pdf_service.py`)**:
     - Added centralized plain-language translator [`frontend/src/lib/errors/humanizeError.ts`](../frontend/src/lib/errors/humanizeError.ts) across `ToolWorkspace`, `PipelineBuilder`, `PdfStudioWorkspace`, and `BgMaskEditor` (removing jargon like `"Network request to local worker failed."` / HTTP codes and guiding non-technical users clearly in ID/EN).
     - Deduplicated failed progress cards in `ToolWorkspace` & `PipelineBuilder` (hiding fake `99%` bars and duplicate error banners so errors display once cleanly).
@@ -32,15 +35,15 @@
 - `ruff check src tests`: `All checks passed!`
 - `mypy src`: `Success: no issues found in 39 source files`
 - `pytest -v`: `24 passed` (incl. `test_desktop_ipc_token_enforcement` and locked PDF CORS 400 validation)
-- `npm test` (Vitest): `18 passed` (incl. `humanizeError.ts` & `runtime.ts` tests)
+- `npm test` (Vitest): `21 passed` (incl. Capacitor Android auto-detection, 32 hybrid / 8 server registry audit, `humanizeError.ts`, extended client engines & pipeline tests)
 - `npm run lint` (ESLint): `0 errors, 0 warnings`
 - `npm run build` & `npm run build:native`: `49` web routes + `49` static export routes (`frontend/out/`)
 - Release binaries verified & checksummed (`releases/v0.2.9/SHA256SUMS.txt`):
   - `FormaKnot-v0.2.9-windows-x64-setup.exe` (`291.18 MB`)
-  - `FormaKnot-v0.2.9-windows-x64-portable.zip` (`294.18 MB`)
+  - `FormaKnot-v0.2.9-windows-x64-portable.zip` (`294.50 MB`)
   - `FormaKnot-v0.2.9-android-release.apk` (`5.43 MB`, `apksigner verify` v1+v2 `true`)
   - `FormaKnot-v0.2.9-android-release.aab` (`5.26 MB`)
-- `npx playwright test`: `14 passed (25.1s)` across all routes, `32` live UI screenshots, & locked-PDF alert UX
+- `npx playwright test --workers=1 --reporter=list`: `15 passed (37.5s)` across all routes, Android offline fallback (`mobile-fallback.spec.ts`), `32` live UI screenshots, & locked-PDF alert UX
 
 ## [0.2.8] - 2026-11-30
 

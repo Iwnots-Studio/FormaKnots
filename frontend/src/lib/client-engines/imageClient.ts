@@ -309,3 +309,116 @@ export async function removeBackgroundInBrowser(
     engineUsed: "browser-canvas-edge-matte",
   };
 }
+
+function buildPngWrappedIco(pngBytes: Uint8Array, sizePx: number): Uint8Array {
+  const headerLen = 6 + 16;
+  const out = new Uint8Array(headerLen + pngBytes.length);
+  const view = new DataView(out.buffer);
+  view.setUint16(0, 0, true); // reserved
+  view.setUint16(2, 1, true); // type 1 = icon
+  view.setUint16(4, 1, true); // 1 image
+  out[6] = sizePx >= 256 ? 0 : sizePx;
+  out[7] = sizePx >= 256 ? 0 : sizePx;
+  out[8] = 0;
+  out[9] = 0;
+  view.setUint16(10, 1, true); // color planes
+  view.setUint16(12, 32, true); // bits per pixel
+  view.setUint32(14, pngBytes.length, true);
+  view.setUint32(18, headerLen, true);
+  out.set(pngBytes, headerLen);
+  return out;
+}
+
+export async function faviconPackInBrowser(
+  file: File,
+  options: {
+    appName: string;
+    shortName: string;
+    themeColor: string;
+    backgroundColor: string;
+  }
+): Promise<Blob> {
+  const JSZip = (await import("jszip")).default;
+  const bitmap = await createImageBitmap(file);
+  const sizes = [16, 32, 48, 180, 192, 512];
+  const zip = new JSZip();
+  let icoBytes: Uint8Array | null = null;
+
+  try {
+    for (const sz of sizes) {
+      const c = document.createElement("canvas");
+      c.width = sz;
+      c.height = sz;
+      const ctx = c.getContext("2d");
+      if (!ctx) throw new Error("2D canvas unavailable.");
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      const scale = Math.min(sz / bitmap.width, sz / bitmap.height);
+      const dw = bitmap.width * scale;
+      const dh = bitmap.height * scale;
+      ctx.drawImage(bitmap, (sz - dw) / 2, (sz - dh) / 2, dw, dh);
+      const blob = await canvasToBlob(c, "image/png", 0.95);
+      const buf = new Uint8Array(await blob.arrayBuffer());
+
+      const fname =
+        sz === 180
+          ? "apple-touch-icon.png"
+          : sz >= 192
+            ? `android-chrome-${sz}x${sz}.png`
+            : `favicon-${sz}x${sz}.png`;
+      zip.file(fname, buf);
+      if (sz === 32) {
+        icoBytes = buildPngWrappedIco(buf, 32);
+      }
+    }
+  } finally {
+    if ("close" in bitmap) bitmap.close();
+  }
+
+  if (icoBytes) {
+    zip.file("favicon.ico", icoBytes);
+  }
+
+  const manifest = {
+    name: options.appName || "FormaKnot App",
+    short_name: options.shortName || "FormaKnot",
+    theme_color: options.themeColor || "#2563EB",
+    background_color: options.backgroundColor || "#FFFFFF",
+    display: "standalone",
+    icons: [
+      { src: "/android-chrome-192x192.png", sizes: "192x192", type: "image/png" },
+      { src: "/android-chrome-512x512.png", sizes: "512x512", type: "image/png" },
+    ],
+  };
+  zip.file("site.webmanifest", JSON.stringify(manifest, null, 2));
+  zip.file(
+    "favicon-snippet.html",
+    [
+      '<link rel="icon" type="image/x-icon" href="/favicon.ico">',
+      '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">',
+      '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">',
+      '<link rel="manifest" href="/site.webmanifest">',
+    ].join("\n")
+  );
+
+  return zip.generateAsync({ type: "blob", compression: "DEFLATE" });
+}
+
+export async function stripImageMetadataInBrowser(file: File): Promise<{
+  blob: Blob;
+  filename: string;
+}> {
+  const ext = file.name.split(".").pop()?.toLowerCase() || "png";
+  const outExt: ClientImageOptions["outputFormat"] =
+    ext === "jpg" || ext === "jpeg" ? "jpg" : ext === "webp" ? "webp" : ext === "avif" ? "avif" : "png";
+  const res = await processImageInBrowser(file, {
+    outputFormat: outExt,
+    mode: "custom",
+    quality: 94,
+  });
+  const stem = file.name.replace(/\.[^.]+$/, "");
+  return {
+    blob: res.blob,
+    filename: `${stem}_clean.${outExt}`,
+  };
+}

@@ -143,6 +143,15 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
   });
 
+  test.beforeEach(async ({ page }) => {
+    const customWorker = process.env.PLAYWRIGHT_WORKER_URL;
+    if (customWorker) {
+      await page.addInitScript((url) => {
+        window.localStorage.setItem("formaknot_custom_worker_url", url);
+      }, customWorker);
+    }
+  });
+
   test("Homepage Smart Dropzone, toggles, and multi-breakpoint visual captures", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
@@ -847,8 +856,9 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
   });
 
   test("Locked PDF displays single layperson-friendly error without duplicate banner or 99%", async ({ page }) => {
+    const workerBase = process.env.PLAYWRIGHT_WORKER_URL || "http://127.0.0.1:8000";
     const rawPdf = await buildSamplePdfBuffer("Protected test PDF");
-    const protRes = await page.request.post("http://127.0.0.1:8000/api/v1/pdf/protect", {
+    const protRes = await page.request.post(`${workerBase}/api/v1/pdf/protect`, {
       multipart: {
         file: { name: "raw.pdf", mimeType: "application/pdf", buffer: rawPdf },
         options_json: JSON.stringify({ user_password: "Lock123!" }),
@@ -866,7 +876,7 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
     await page.getByRole("button", { name: "Strong" }).click();
     await page.getByRole("button", { name: /Run Processing|Mulai Proses/i }).click();
 
-    const alerts = page.locator('[role="alert"]');
+    const alerts = page.locator('main [role="alert"]');
     await expect(alerts).toHaveCount(1, { timeout: 15_000 });
     await expect(alerts.first()).toContainText(/terkunci kata sandi|Unlock PDF|Buka Kunci PDF/i);
     await expect(alerts.first()).not.toContainText(/Network request|ValueError|500/);

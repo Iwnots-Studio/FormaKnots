@@ -53,7 +53,14 @@ function ensureFfmpegUmdScript(): Promise<void> {
 }
 
 async function fetchToBlobUrl(url: string, mimeType: string): Promise<string> {
-  const res = await fetch(url);
+  let res: Response;
+  try {
+    res = await fetch(url);
+  } catch (err) {
+    throw new Error(
+      `FFmpeg WASM network download failed: ${err instanceof Error ? err.message : "offline"}`
+    );
+  }
   if (!res.ok) {
     throw new Error(`Unable to fetch FFmpeg WASM core asset (${res.status}).`);
   }

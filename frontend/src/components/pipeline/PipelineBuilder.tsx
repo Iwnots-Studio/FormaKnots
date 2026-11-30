@@ -24,7 +24,9 @@ import { useAppPrefs } from "@/lib/i18n/I18nProvider";
 import { useStagedFiles } from "@/lib/tools/StagedFilesContext";
 import { formatBytes } from "@/lib/tools/autoDetect";
 import { resolveBlobPreview, type ResolvedBlobPreview } from "@/lib/tools/previewMedia";
-import { postWorkerForm } from "@/lib/api/client";
+import { WorkerApiError, postWorkerForm, type WorkerProcessedResult } from "@/lib/api/client";
+import { runPipelineInBrowser } from "@/lib/client-engines/pipelineClient";
+import { setCachedWorkerReachable } from "@/lib/platform/runtime";
 import { addHistoryEntry } from "@/lib/storage/historyDb";
 import { buildShareableConfigUrl, decodeShareConfig } from "@/lib/tools/shareConfig";
 import {
@@ -60,7 +62,7 @@ const STEP_CATEGORY_TABS: Array<{ key: StepCategory; en: string; id: string }> =
 const PIPELINE_STORAGE = "formaknot_saved_pipelines_v1";
 
 export function PipelineBuilder() {
-  const { locale, strictBrowserOnly } = useAppPrefs();
+  const { locale, preferLocalEngine } = useAppPrefs();
   const { stagedFiles, clearStagedFiles } = useStagedFiles();
   const [files, setFiles] = useState<File[]>(() => stagedFiles);
   const [stepCat, setStepCat] = useState<StepCategory>("all");
@@ -185,7 +187,7 @@ export function PipelineBuilder() {
   };
 
   const handleExecute = async () => {
-    if (files.length === 0 || steps.length === 0 || strictBrowserOnly) return;
+    if (files.length === 0 || steps.length === 0) return;
     setRunning(true);
     setErrorMsg(null);
     setOutput(null);
@@ -198,49 +200,92 @@ export function PipelineBuilder() {
       percent: 5,
       currentFileIndex: 1,
       totalFiles: steps.length,
-      activeLabel:
-        locale === "id"
+      activeLabel: preferLocalEngine
+        ? locale === "id"
+          ? "Menjalankan Pipeline langsung di perangkat..."
+          : "Running Pipeline directly on device..."
+        : locale === "id"
           ? "Mengunggah file ke Pipeline Worker..."
           : "Uploading files to Pipeline Worker...",
-      stage: "uploading",
+      stage: preferLocalEngine ? "processing" : "uploading",
     });
 
+    const executeLocal = () =>
+      runPipelineInBrowser(files, steps, (info) =>
+        setPipelineProgress({
+          percent: info.percent,
+          currentFileIndex:
+            info.stage === "done"
+              ? steps.length
+              : Math.min(steps.length, Math.max(1, Math.ceil((info.percent / 100) * steps.length))),
+          totalFiles: steps.length,
+          activeLabel:
+            info.stage === "done"
+              ? locale === "id"
+                ? `Pipeline ${steps.length} langkah selesai`
+                : `All ${steps.length} pipeline steps complete`
+              : locale === "id"
+                ? `Menjalankan ${steps.length} langkah pipeline di perangkat...`
+                : `Running ${steps.length} pipeline steps on device...`,
+          stage: info.stage,
+        })
+      );
+
     try {
-      const fd = new FormData();
-      files.forEach((f) => fd.append("files", f));
-      fd.append(
-        "steps_json",
-        JSON.stringify(steps.map(({ operation, params }) => ({ operation, params })))
-      );
       const totalIn = files.reduce((s, f) => s + f.size, 0);
-      const res = await postWorkerForm(
-        "/api/v1/pipeline/execute",
-        fd,
-        "formaknot_pipeline_result",
-        totalIn,
-        (info) =>
-          setPipelineProgress({
-            percent: info.percent,
-            currentFileIndex:
-              info.stage === "done"
-                ? steps.length
-                : Math.min(steps.length, Math.max(1, Math.ceil((info.percent / 100) * steps.length))),
-            totalFiles: steps.length,
-            activeLabel:
-              info.stage === "done"
-                ? locale === "id"
-                  ? `Pipeline ${steps.length} langkah selesai`
-                  : `All ${steps.length} pipeline steps complete`
-                : info.stage === "uploading"
-                  ? locale === "id"
-                    ? "Mengunggah sumber pipeline..."
-                    : "Uploading pipeline files..."
-                  : locale === "id"
-                    ? `Menjalankan ${steps.length} langkah pipeline...`
-                    : `Executing ${steps.length} pipeline steps...`,
-            stage: info.stage,
-          })
-      );
+      let res: WorkerProcessedResult;
+
+      if (preferLocalEngine) {
+        res = await executeLocal();
+      } else {
+        const fd = new FormData();
+        files.forEach((f) => fd.append("files", f));
+        fd.append(
+          "steps_json",
+          JSON.stringify(steps.map(({ operation, params }) => ({ operation, params })))
+        );
+        try {
+          res = await postWorkerForm(
+            "/api/v1/pipeline/execute",
+            fd,
+            "formaknot_pipeline_result",
+            totalIn,
+            (info) =>
+              setPipelineProgress({
+                percent: info.percent,
+                currentFileIndex:
+                  info.stage === "done"
+                    ? steps.length
+                    : Math.min(steps.length, Math.max(1, Math.ceil((info.percent / 100) * steps.length))),
+                totalFiles: steps.length,
+                activeLabel:
+                  info.stage === "done"
+                    ? locale === "id"
+                      ? `Pipeline ${steps.length} langkah selesai`
+                      : `All ${steps.length} pipeline steps complete`
+                    : info.stage === "uploading"
+                      ? locale === "id"
+                        ? "Mengunggah sumber pipeline..."
+                        : "Uploading pipeline files..."
+                      : locale === "id"
+                        ? `Menjalankan ${steps.length} langkah pipeline...`
+                        : `Executing ${steps.length} pipeline steps...`,
+                stage: info.stage,
+              })
+          );
+        } catch (workerErr) {
+          if (
+            workerErr instanceof WorkerApiError &&
+            (workerErr.code === "network_unreachable" ||
+              workerErr.code === "desktop_worker_warming_up")
+          ) {
+            setCachedWorkerReachable(false);
+            res = await executeLocal();
+          } else {
+            throw workerErr;
+          }
+        }
+      }
       const prevRes = await resolveBlobPreview(res.blob, res.filename);
       if (prevRes.revoke && prevRes.url) {
         previewUrlRef.current = prevRes.url;
@@ -253,8 +298,8 @@ export function PipelineBuilder() {
         fileName: res.filename,
         originalBytes: totalIn,
         outputBytes: res.outputBytes,
-        executionMode: "server",
-        engineUsed: "pipeline-worker",
+        executionMode: res.engineUsed.startsWith("browser") ? "browser" : "server",
+        engineUsed: res.engineUsed,
         blob: res.blob,
       });
     } catch (err) {
@@ -291,12 +336,13 @@ export function PipelineBuilder() {
         </div>
       </div>
 
-      {strictBrowserOnly && (
+      {preferLocalEngine && (
         <div
-          role="alert"
-          className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+          className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-xs font-medium text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200"
         >
-          Pipeline Builder requires the local FastAPI worker. Disable Browser-Only Mode in the navbar to execute multi-step server pipelines.
+          {locale === "id"
+            ? "Mode On-Device aktif: alur kerja PDF, Gambar, OCR, eBook, Video/Audio, & Arsip ZIP langsung diproses di perangkat tanpa perlu server."
+            : "On-Device Mode active: PDF, Image, OCR, eBook, Media & ZIP pipeline steps run directly on your device with no worker server required."}
         </div>
       )}
 
@@ -549,7 +595,7 @@ export function PipelineBuilder() {
 
           <button
             type="button"
-            disabled={files.length === 0 || steps.length === 0 || running || strictBrowserOnly}
+            disabled={files.length === 0 || steps.length === 0 || running}
             onClick={handleExecute}
             className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50"
           >

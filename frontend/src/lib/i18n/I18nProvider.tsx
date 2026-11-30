@@ -1,7 +1,13 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { DICTIONARIES, type Locale, type UiDictionary } from "./dictionaries";
+import {
+  getCachedWorkerReachable,
+  getPlatformKind,
+  hasConfiguredWorkerEndpoint,
+  probeWorkerAvailability,
+} from "@/lib/platform/runtime";
 
 interface AppPrefsContextValue {
   locale: Locale;
@@ -11,6 +17,9 @@ interface AppPrefsContextValue {
   toggleTheme: () => void;
   strictBrowserOnly: boolean;
   setStrictBrowserOnly: (v: boolean) => void;
+  workerAvailable: boolean;
+  preferLocalEngine: boolean;
+  refreshWorkerAvailability: () => Promise<boolean>;
 }
 
 const AppPrefsContext = createContext<AppPrefsContextValue | null>(null);
@@ -19,6 +28,13 @@ export function AppPrefsProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>("id");
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [strictBrowserOnly, setStrictBrowserOnlyState] = useState<boolean>(false);
+  const [workerAvailable, setWorkerAvailable] = useState<boolean>(true);
+
+  const refreshWorkerAvailability = useCallback(async () => {
+    const ok = await probeWorkerAvailability();
+    setWorkerAvailable(ok);
+    return ok;
+  }, []);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -35,8 +51,27 @@ export function AppPrefsProvider({ children }: { children: React.ReactNode }) {
       if (savedStrict === "true") {
         setStrictBrowserOnlyState(true);
       }
+      if (getPlatformKind() === "capacitor" && !hasConfiguredWorkerEndpoint()) {
+        setWorkerAvailable(false);
+      } else {
+        void refreshWorkerAvailability();
+      }
     });
-  }, []);
+
+    const handleChange = () => {
+      void refreshWorkerAvailability();
+    };
+    const handleReachability = () => {
+      const cached = getCachedWorkerReachable();
+      if (cached !== null) setWorkerAvailable(cached);
+    };
+    window.addEventListener("formaknot:worker-config-changed", handleChange);
+    window.addEventListener("formaknot:worker-reachability-changed", handleReachability);
+    return () => {
+      window.removeEventListener("formaknot:worker-config-changed", handleChange);
+      window.removeEventListener("formaknot:worker-reachability-changed", handleReachability);
+    };
+  }, [refreshWorkerAvailability]);
 
   const setLocale = (loc: Locale) => {
     setLocaleState(loc);
@@ -58,6 +93,8 @@ export function AppPrefsProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("formaknot_strict_privacy", String(v));
   };
 
+  const preferLocalEngine = strictBrowserOnly || !workerAvailable;
+
   return (
     <AppPrefsContext.Provider
       value={{
@@ -68,6 +105,9 @@ export function AppPrefsProvider({ children }: { children: React.ReactNode }) {
         toggleTheme,
         strictBrowserOnly,
         setStrictBrowserOnly,
+        workerAvailable,
+        preferLocalEngine,
+        refreshWorkerAvailability,
       }}
     >
       {children}

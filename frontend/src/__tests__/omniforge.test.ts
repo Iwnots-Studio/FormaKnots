@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { detectSmartSuggestions, formatBytes } from "@/lib/tools/autoDetect";
-import { convertTabularInBrowser, csvToJsonRecords, jsonToCsvText } from "@/lib/client-engines/dataClient";
+import {
+  convertTabularInBrowser,
+  csvToJsonRecords,
+  ebookConvertInBrowser,
+  jsonToCsvText,
+  textDocumentToPdfInBrowser,
+} from "@/lib/client-engines/dataClient";
 import { TOOLS_REGISTRY, CATEGORY_ORDER, POPULAR_TOOL_SLUGS, getPopularTools } from "@/lib/tools/registry";
 import { PIPELINE_RECIPES, PIPELINE_STEP_CATALOG } from "@/components/pipeline/pipelineCatalog";
 import { getSeoGuideForTool } from "@/lib/tools/seoContent";
@@ -12,10 +18,21 @@ import { PDFDocument } from "pdf-lib";
 import { formatUserFriendlyError } from "@/lib/errors/humanizeError";
 import { repositionPdfInBrowser } from "@/lib/client-engines/pdfClient";
 import {
+  addPageNumbersInBrowser,
+  fillPdfFormsInBrowser,
+  inspectPdfFormsInBrowser,
+  layoutPdfInBrowser,
+} from "@/lib/client-engines/pdfExtendedClient";
+import { packZipInBrowser } from "@/lib/client-engines/archiveClient";
+import { runPipelineInBrowser } from "@/lib/client-engines/pipelineClient";
+import {
   appendWorkerTokenQuery,
   getPlatformKind,
   getWorkerAuthHeaders,
+  hasConfiguredWorkerEndpoint,
+  probeWorkerAvailability,
   resolveRuntimeApiBaseUrl,
+  setCachedWorkerReachable,
   setCustomWorkerConfig,
 } from "@/lib/platform/runtime";
 import {
@@ -350,5 +367,179 @@ describe("Grouped Dashboard Registry & Expanded Pipeline Catalog", () => {
     const raw500 = formatUserFriendlyError(new Error("Worker error (500)"), "id");
     expect(raw500).not.toContain("500");
     expect(raw500).not.toContain("Worker error");
+
+    const tarNotice = formatUserFriendlyError(
+      new Error("On-device archive optimizer supports .zip archives cleanly."),
+      "id"
+    );
+    expect(tarNotice).toContain(".zip");
+    expect(tarNotice).toContain("Privasi");
+
+    const wasmNetErr = formatUserFriendlyError(
+      new Error("FFmpeg WASM network download failed: offline"),
+      "id"
+    );
+    expect(wasmNetErr.toLowerCase()).toContain("internet");
+  });
+
+  it("auto-detects Capacitor Android with no custom Worker as local-only without hitting localhost", async () => {
+    const store = new Map<string, string>();
+    const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+    const prevFetch = globalThis.fetch;
+    let fetchCalls = 0;
+
+    Object.defineProperty(globalThis, "window", {
+      value: {
+        location: { origin: "https://localhost", hostname: "localhost" },
+        Capacitor: { isNativePlatform: () => true },
+        localStorage: {
+          getItem: (k: string) => store.get(k) ?? null,
+          setItem: (k: string, v: string) => store.set(k, v),
+          removeItem: (k: string) => store.delete(k),
+        },
+      },
+      configurable: true,
+    });
+
+    globalThis.fetch = (async () => {
+      fetchCalls += 1;
+      return new Response(JSON.stringify({ status: "ok" }), { status: 200 });
+    }) as typeof fetch;
+
+    try {
+      expect(getPlatformKind()).toBe("capacitor");
+      expect(hasConfiguredWorkerEndpoint()).toBe(false);
+      expect(await probeWorkerAvailability()).toBe(false);
+      expect(fetchCalls).toBe(0);
+
+      setCustomWorkerConfig("http://192.168.1.99:8000", "tok-123");
+      expect(hasConfiguredWorkerEndpoint()).toBe(true);
+      expect(await probeWorkerAvailability()).toBe(true);
+      expect(fetchCalls).toBe(1);
+    } finally {
+      setCustomWorkerConfig(null, null);
+      setCachedWorkerReachable(true);
+      globalThis.fetch = prevFetch;
+      if (prevWindow === undefined) {
+        delete (globalThis as unknown as { window?: unknown }).window;
+      } else {
+        Object.defineProperty(globalThis, "window", { value: prevWindow, configurable: true });
+      }
+    }
+  });
+
+  it("exposes 32 browser/hybrid tools on mobile and leaves only 8 server-exclusive tools", () => {
+    const onDeviceTools = TOOLS_REGISTRY.filter((t) => t.executionMode !== "server");
+    const serverOnlyTools = TOOLS_REGISTRY.filter((t) => t.executionMode === "server");
+    expect(onDeviceTools.length).toBe(32);
+    expect(serverOnlyTools.length).toBe(8);
+    expect(serverOnlyTools.map((t) => t.slug)).toEqual([
+      "word-to-pdf",
+      "excel-to-pdf",
+      "ppt-to-pdf",
+      "pdf-to-word",
+      "pdf-to-excel",
+      "pdf-to-ppt",
+      "protect-pdf",
+      "unlock-pdf",
+    ]);
+  });
+
+  it("runs extended on-device PDF, form, text-to-PDF, eBook, ZIP, and multi-step pipeline engines", async () => {
+    // 1. Create a 2-page source PDF with AcroForm field
+    const srcDoc = await PDFDocument.create();
+    const p1 = srcDoc.addPage([400, 600]);
+    const p2 = srcDoc.addPage([400, 600]);
+    p1.drawText("Page One", { x: 40, y: 540, size: 16 });
+    p2.drawText("Page Two", { x: 40, y: 540, size: 16 });
+    const form = srcDoc.getForm();
+    const tf = form.createTextField("applicant_name");
+    tf.addToPage(p1, { x: 40, y: 460, width: 160, height: 24 });
+    const srcPdfBytes = await srcDoc.save();
+    const pdfFile = new File([new Uint8Array(srcPdfBytes)], "sample.pdf", {
+      type: "application/pdf",
+    });
+
+    // 2. Page numbering & 2-up layout
+    const numberedBlob = await addPageNumbersInBrowser(pdfFile, {
+      position: "bottom-center",
+      template: "{page}/{total}",
+      startNum: 1,
+      fontSize: 10,
+      colorHex: "#1E293B",
+      marginPt: 20,
+    });
+    const numberedDoc = await PDFDocument.load(await numberedBlob.arrayBuffer());
+    expect(numberedDoc.getPageCount()).toBe(2);
+
+    const nupBlob = await layoutPdfInBrowser(pdfFile, {
+      cropLeftPt: 10,
+      cropRightPt: 10,
+      cropTopPt: 10,
+      cropBottomPt: 10,
+      nup: 2,
+      pageSize: "A4",
+    });
+    const nupDoc = await PDFDocument.load(await nupBlob.arrayBuffer());
+    expect(nupDoc.getPageCount()).toBe(1);
+
+    // 3. AcroForm inspection & fill
+    const inspected = await inspectPdfFormsInBrowser(pdfFile);
+    expect(inspected.field_count).toBe(1);
+    expect(inspected.fields[0].name).toBe("applicant_name");
+    const filledBlob = await fillPdfFormsInBrowser(
+      pdfFile,
+      { applicant_name: "FormaKnot User" },
+      false
+    );
+    const filledCheck = await inspectPdfFormsInBrowser(
+      new File([filledBlob], "filled.pdf", { type: "application/pdf" })
+    );
+    expect(filledCheck.fields[0].value).toBe("FormaKnot User");
+
+    // 4. Text/Markdown -> PDF & Markdown <-> EPUB <-> TXT
+    const mdFile = new File(["# Release Notes\n\nAll features work on-device."], "notes.md", {
+      type: "text/markdown",
+    });
+    const mdPdfBlob = await textDocumentToPdfInBrowser(mdFile, {
+      pageSize: "A4",
+      orientation: "portrait",
+      marginMm: 16,
+    });
+    const mdPdfDoc = await PDFDocument.load(await mdPdfBlob.arrayBuffer());
+    expect(mdPdfDoc.getPageCount()).toBeGreaterThanOrEqual(1);
+
+    const epubOut = await ebookConvertInBrowser(mdFile, "epub");
+    expect(epubOut.filename).toBe("notes.epub");
+    const epubBackToTxt = await ebookConvertInBrowser(
+      new File([epubOut.blob], epubOut.filename, { type: "application/epub+zip" }),
+      "txt"
+    );
+    expect(epubBackToTxt.textPreview).toContain("All features work on-device.");
+
+    // 5. ZIP packing & Multi-step client Pipeline
+    const zipBlob = await packZipInBrowser([pdfFile, mdFile]);
+    expect(zipBlob.size).toBeGreaterThan(100);
+
+    const pipeRes = await runPipelineInBrowser([pdfFile], [
+      {
+        id: "s1",
+        operation: "page_numbers_pdf",
+        params: { position: "bottom-center", start_num: 1 },
+      },
+      {
+        id: "s2",
+        operation: "watermark_pdf",
+        params: { text: "FORMA", opacity: 0.25 },
+      },
+      {
+        id: "s3",
+        operation: "pack_archive",
+        params: {},
+      },
+    ]);
+    expect(pipeRes.filename).toBe("formaknot_bundle.zip");
+    expect(pipeRes.engineUsed).toBe("browser-on-device-pipeline");
+    expect(pipeRes.pipelineReport?.length).toBe(3);
   });
 });

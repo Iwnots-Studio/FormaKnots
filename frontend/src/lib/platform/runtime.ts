@@ -45,6 +45,73 @@ const CUSTOM_WORKER_TOKEN_KEY = "formaknot_custom_worker_token";
 
 let resolvedDesktopWorker: RuntimeWorkerConfig | null = null;
 let initPromise: Promise<RuntimeWorkerConfig | null> | null = null;
+let cachedWorkerReachable: boolean | null = null;
+
+export function getCachedWorkerReachable(): boolean | null {
+  return cachedWorkerReachable;
+}
+
+export function setCachedWorkerReachable(reachable: boolean): void {
+  if (cachedWorkerReachable === reachable) return;
+  cachedWorkerReachable = reachable;
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof CustomEvent !== "undefined") {
+    window.dispatchEvent(new CustomEvent("formaknot:worker-reachability-changed"));
+  }
+}
+
+export function hasConfiguredWorkerEndpoint(): boolean {
+  const kind = getPlatformKind();
+  if (kind === "tauri") return true;
+  if (getCustomWorkerConfig()?.baseUrl) return true;
+  if (process.env.NEXT_PUBLIC_API_URL?.trim()) return true;
+  return kind === "web";
+}
+
+/**
+ * Probe whether a FastAPI Worker backend is currently reachable.
+ * Returns `false` immediately on Capacitor Mobile/Tablet when no custom LAN/Cloud URL is configured.
+ */
+export async function probeWorkerAvailability(timeoutMs = 1500): Promise<boolean> {
+  const kind = getPlatformKind();
+  if (kind === "capacitor" && !getCustomWorkerConfig()?.baseUrl && !process.env.NEXT_PUBLIC_API_URL?.trim()) {
+    setCachedWorkerReachable(false);
+    return false;
+  }
+
+  if (kind === "tauri") {
+    try {
+      await ensureDesktopWorkerReady(8000);
+      setCachedWorkerReachable(true);
+      return true;
+    } catch {
+      // fall through to direct /health ping just in case custom URL or default port responded
+    }
+  }
+
+  const baseUrl = resolveRuntimeApiBaseUrl();
+  if (!baseUrl || (kind === "tauri" && baseUrl === "http://127.0.0.1:8000" && !resolvedDesktopWorker)) {
+    setCachedWorkerReachable(false);
+    return false;
+  }
+
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch(`${baseUrl}/api/v1/health`, {
+      cache: "no-store",
+      signal: controller?.signal,
+      headers: getWorkerAuthHeaders(),
+    });
+    const ok = res.ok;
+    setCachedWorkerReachable(ok);
+    return ok;
+  } catch {
+    setCachedWorkerReachable(false);
+    return false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 function getTauri(): TauriInternals | null {
   if (typeof window === "undefined") return null;

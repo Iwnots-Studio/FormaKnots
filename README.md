@@ -75,13 +75,13 @@
 | Dashboard Group | Count | Highlights | Execution Modes |
 | :--- | :---: | :--- | :--- |
 | **Most Popular** *(Quick Access)* | **8** | `Compress PDF`, `Target-Size PDF`, `Merge PDF`, `PDF Studio`, `PDF to Word`, `Images to PDF`, `AI Background Remover`, `Universal Upscaler` | Browser / Hybrid / Worker |
-| **1. Compress & Optimize** | **6** | `Compress PDF`, `Target-Size PDF (< X MB)`, `Compress Image`, `Compress Video`, `Compress Audio`, `ZIP / TAR Archive Optimizer` | Hybrid / Worker |
-| **2. PDF Studio & Edit** | **9** | `PDF Studio` (`/studio`), `Merge PDF`, `Split PDF`, `Watermark PDF` *(interactive placement)*, `Page Numbers`, `Crop & 1/2/4-Up Layout`, `Reposition Content & Margin`, `PDF Form Filler`, `Upscale PDF Scan` | Browser / Hybrid / Worker |
-| **3. Convert to PDF & Data** | **6** | `Images to PDF`, `Word -> PDF`, `Excel -> PDF`, `PowerPoint -> PDF`, `Markdown / HTML -> PDF`, `CSV / JSON -> PDF` | Browser / Worker |
-| **4. Extract PDF & eBook** | **6** | `PDF -> Word`, `PDF -> Excel`, `PDF -> PowerPoint`, `PDF -> Images`, `PDF -> Text / Markdown`, `eBook Converter (EPUB <-> DOCX/MD/PDF)` | Worker |
-| **5. Image, AI & Icons** | **4** | `AI Background Remover` + *Magic Restore/Remove*, `Universal Format Upscaler`, `Image Format Converter` (`JPG/PNG/WebP/AVIF/BMP/TIFF/ICO/HEIC`), `Favicon & PWA Pack` | Hybrid / Worker |
-| **6. Video, GIF & Audio** | **4** | `Video Converter` (`MP4/WebM/MOV/MKV`), `Video to Animated GIF`, `Audio Converter` (`MP3/WAV/M4A/OGG/FLAC/OPUS`), `Extract Audio from Video` | Hybrid / Worker |
-| **7. OCR, Security & Compare** | **5** | `OCR Text & Searchable PDF`, `Protect PDF (AES-256)`, `Unlock PDF`, `Metadata / EXIF Stripper`, `Compare Two PDFs` | Browser / Hybrid / Worker |
+| **1. Compress & Optimize** | **6** | `Compress PDF`, `Target-Size PDF (< X MB)`, `Compress Image`, `Compress Video`, `Compress Audio`, `ZIP / TAR Archive Optimizer` | Hybrid *(All on-device + Worker)* |
+| **2. PDF Studio & Edit** | **9** | `PDF Studio` (`/studio`), `Merge PDF`, `Split PDF`, `Watermark PDF` *(interactive placement)*, `Page Numbers`, `Crop & 1/2/4-Up Layout`, `Reposition Content & Margin`, `PDF Form Filler`, `Upscale PDF Scan` | Browser / Hybrid *(All on-device + Worker)* |
+| **3. Convert to PDF & Data** | **6** | `Images to PDF`, `Word -> PDF`, `Excel -> PDF`, `PowerPoint -> PDF`, `Markdown / HTML -> PDF`, `CSV / JSON -> PDF` | Browser / Hybrid / Worker |
+| **4. Extract PDF & eBook** | **6** | `PDF -> Word`, `PDF -> Excel`, `PDF -> PowerPoint`, `PDF -> Images`, `PDF -> Text / Markdown`, `eBook Converter (EPUB <-> DOCX/MD/PDF)` | Hybrid / Worker |
+| **5. Image, AI & Icons** | **4** | `AI Background Remover` + *Magic Restore/Remove*, `Universal Format Upscaler`, `Image Format Converter` (`JPG/PNG/WebP/AVIF/BMP/TIFF/ICO/HEIC`), `Favicon & PWA Pack` | Hybrid *(All on-device + Worker)* |
+| **6. Video, GIF & Audio** | **4** | `Video Converter` (`MP4/WebM/MOV/MKV`), `Video to Animated GIF`, `Audio Converter` (`MP3/WAV/M4A/OGG/FLAC/OPUS`), `Extract Audio from Video` | Hybrid *(WASM + Worker)* |
+| **7. OCR, Security & Compare** | **5** | `OCR Text & Searchable PDF`, `Protect PDF (AES-256)`, `Unlock PDF`, `Metadata / EXIF Stripper`, `Compare Two PDFs` | Hybrid / Worker |
 
 Plus **`/pipeline`**: chains **23 modular operations** and **5 curated 1-click starter recipes** (`Dokumen Portal < 500KB`, `Scan -> OCR + HD + Kunci`, `Foto -> Hapus BG + 2x WebP`, `PDF -> Nomor + 2-Up + Kompres`, `Video -> Audio MP3 48kHz`) in one execution with zero repeated download-upload loops.
 
@@ -138,8 +138,8 @@ docker compose up --build
 | Release Binary (`v0.2.9`) | Format | Size | Notes |
 | :--- | :--- | :---: | :--- |
 | **`FormaKnot-v0.2.9-windows-x64-setup.exe`** | Windows x64 NSIS Installer | `291.18 MB` | Full offline suite (Tauri v2 + bundled FastAPI & FFmpeg sidecar + OS file associations) |
-| **`FormaKnot-v0.2.9-windows-x64-portable.zip`** | Windows x64 Portable Archive | `294.18 MB` | Extract & run `FormaKnot.exe` alongside `formaknot-worker.exe` (zero install) |
-| **`FormaKnot-v0.2.9-android-release.apk`** | Android Signed Release APK | `5.43 MB` | Phone & Tablet (`minSdk 23` / `targetSdk 35`) with Share Sheet + LAN/Docker worker pairing |
+| **`FormaKnot-v0.2.9-windows-x64-portable.zip`** | Windows x64 Portable Archive | `294.50 MB` | Extract & run `FormaKnot.exe` alongside `formaknot-worker.exe` (zero install) |
+| **`FormaKnot-v0.2.9-android-release.apk`** | Android Signed Release APK | `5.43 MB` | **32/40 tools + Studio + Pipeline on-device** with Share Sheet & optional LAN/Docker pairing |
 | **`FormaKnot-v0.2.9-android-release.aab`** | Android App Bundle | `5.26 MB` | Play Store-ready bundle; **iOS/iPadOS** Xcode project ready in `apps/mobile/ios/App/` |
 | **`SHA256SUMS.txt`** | Checksums | `423 B` | SHA-256 verification digests for all release assets |
 
@@ -164,10 +164,10 @@ Build from source:
 | :--- | :--- | :--- |
 | **Backend Lint & Types** | `ruff check src tests` · `mypy src` | `All checks passed!` · `0` issues across `39` source files |
 | **Backend Test Suite** | `pytest -v` | **`24 passed`** (`29.29s`) incl. desktop IPC token auth & sidecar bundle |
-| **Frontend Unit & Lint** | `npm test` · `npm run lint` | **`18 passed`** (Vitest) · `0` ESLint errors/warnings |
+| **Frontend Unit & Lint** | `npm test` · `npm run lint` | **`21 passed`** (Vitest) · `0` ESLint errors/warnings |
 | **Web & Native Builds** | `npm run build` · `npm run build:native` | **`49` web routes** + **`49` static export routes** (`frontend/out/`) |
-| **Desktop & Android Releases** | `build-release.ps1` · `apksigner verify` | Windows NSIS (`291.18 MB`) · Portable ZIP (`294.18 MB`) · Signed APK (`5.43 MB`, v1+v2 verified) · AAB (`5.26 MB`) |
-| **E2E & Visual Suite** | `npx playwright test` | **`14 passed`** (`25.1s`) across all routes & `32` live UI screenshots |
+| **Desktop & Android Releases** | `build-release.ps1` · `apksigner verify` | Windows NSIS (`291.18 MB`) · Portable ZIP (`294.50 MB`) · Signed APK (`5.43 MB`, v1+v2 verified) · AAB (`5.26 MB`) |
+| **E2E & Visual Suite** | `npx playwright test` | **`15 passed`** (`37.5s`) incl. Android offline fallback & `32` live UI screenshots |
 
 ---
 

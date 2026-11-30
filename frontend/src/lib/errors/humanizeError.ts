@@ -74,13 +74,20 @@ export function formatUserFriendlyError(
       : "The chosen file size limit is too small to keep this file readable. Try increasing the target KB/MB slightly.";
   }
 
+  // 3b. Browser WASM FFmpeg issue (check before generic network fallback so download errors stay specific)
+  if (lower.includes("ffmpeg wasm") || lower.includes("/vendor/ffmpeg/")) {
+    return locale === "id"
+      ? "Mesin pengolah video/audio di perangkat gagal dimuat (butuh koneksi internet saat pertama kali mengunduh komponen FFmpeg). Periksa jaringan lalu coba lagi."
+      : "The on-device video/audio engine could not load (the first run needs an internet connection to fetch FFmpeg assets). Check your connection and try again.";
+  }
+
   // 4. Connection / worker offline / network failure
   if (
     code === "network_unreachable" ||
     lower.includes("network request to local worker failed") ||
     lower.includes("failed to fetch") ||
     lower.includes("networkerror") ||
-    lower.includes("load failed") ||
+    /\bload failed\b/i.test(rawMessage) ||
     lower.includes("lost sse connection") ||
     lower.includes("econnrefused")
   ) {
@@ -130,11 +137,11 @@ export function formatUserFriendlyError(
       : "This feature needs an extra helper program that isn't active on the connected processor. Use the Desktop app or connect a Docker Worker on the Privacy page.";
   }
 
-  // 9. Browser WASM FFmpeg issue
-  if (lower.includes("ffmpeg wasm") || lower.includes("/vendor/ffmpeg/")) {
+  // 9. Archive format / Worker-only feature fallback messages
+  if (lower.includes("archive optimizer supports")) {
     return locale === "id"
-      ? "Mesin pengolah video/audio bawaan browser gagal dimuat. Coba muat ulang halaman atau matikan Mode Khusus Browser."
-      : "The built-in browser media engine could not start. Refresh the page or switch off Browser-Only Mode.";
+      ? "Pengoptimalan arsip langsung di perangkat mendukung file .zip. Untuk format .tar/.tgz/.gz, hubungkan Worker PC/Docker lewat menu Privasi."
+      : "On-device archive optimization supports .zip files. For .tar/.tgz/.gz archives, connect a PC/Docker Worker on the Privacy page.";
   }
 
   // 10. Multi-file selection checks

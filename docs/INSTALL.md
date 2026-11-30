@@ -11,8 +11,8 @@ Dokumen ini menjelaskan cara menginstal, memverifikasi integritas file rilis, me
 | Platform | Metode Instalasi | Nama Artefak / Lokasi | Ukuran | Kemampuan Eksekusi |
 | :--- | :--- | :--- | :---: | :--- |
 | **Windows (`x64`) — Installer** | Wizard NSIS (`.exe`) | `FormaKnot-v0.2.9-windows-x64-setup.exe` | `291.18 MB` | **100% Offline Penuh (40/40 alat)**: WebView UI + sidecar FastAPI Python & FFmpeg terpaket lokal. |
-| **Windows (`x64`) — Portabel** | Ekstrak ZIP tanpa install | `FormaKnot-v0.2.9-windows-x64-portable.zip` | `294.18 MB` | **100% Offline Penuh (40/40 alat)**: jalankan `FormaKnot.exe` langsung bersama `formaknot-worker.exe`. |
-| **Android (Phone & Tablet)** | Sideload Signed APK / Play AAB | `FormaKnot-v0.2.9-android-release.apk` / `.aab` | `5.43 MB` / `5.26 MB` | **Mode Lokal On-Device** (PDF, Studio, Gambar, QR/OCR, JSON/CSV, `@ffmpeg/ffmpeg` WASM) **+** pairing opsional ke **LAN/Docker/Cloud Worker** via `/privacy`. |
+| **Windows (`x64`) — Portabel** | Ekstrak ZIP tanpa install | `FormaKnot-v0.2.9-windows-x64-portable.zip` | `294.50 MB` | **100% Offline Penuh (40/40 alat)**: jalankan `FormaKnot.exe` langsung bersama `formaknot-worker.exe`. |
+| **Android (Phone & Tablet)** | Sideload Signed APK / Play AAB | `FormaKnot-v0.2.9-android-release.apk` / `.aab` | `5.43 MB` / `5.26 MB` | **32/40 alat + PDF Studio & Pipeline On-Device** tanpa server **+** pairing opsional ke **LAN/Docker/Cloud Worker** untuk 8 alat Office/AES-256. |
 | **iOS & iPadOS (`iPhone`/`iPad`)** | Build Xcode di macOS / PWA | `apps/mobile/ios/App/App.xcworkspace` | Source | Sama seperti Android (Capacitor 7 WKWebView + OS Share Sheet + Filesystem + LAN Worker pairing). |
 | **macOS & Linux Desktop** | Build dari source / GitHub CI | `.github/workflows/release.yml` (`apps/desktop/`) | CI / Source | Tauri v2 + sidecar FastAPI/FFmpeg lokal (`.dmg`, `.AppImage`, `.deb`). |
 | **Web / PWA / Docker** | Browser modern / `docker compose` | `docker-compose.yml` (`:3000` & `:8000`) | Self-host | Zero-install di Chrome/Edge/Safari (*Install App / Add to Home Screen*) atau full-stack server lokal. |
@@ -25,9 +25,9 @@ Setiap rilis di GitHub menyertakan berkas `SHA256SUMS.txt`. Pastikan hash berkas
 
 | File Artefak | SHA-256 (`v0.2.9`) |
 | :--- | :--- |
-| `FormaKnot-v0.2.9-windows-x64-setup.exe` | `b9a1859fd5a90550f2d53348cdec40efdd49905bc1d6463e2612a7d6408989b4` |
-| `FormaKnot-v0.2.9-windows-x64-portable.zip` | `58148cf13a921c241dff771c0db77c9d11dd5634672931dfaa484c083f0d8ffe` |
-| `FormaKnot-v0.2.9-android-release.apk` | `917bc433d55989c0a8e313ca0b4dc19001a64a249abfc8f805ada7ea46a7f04d` |
+| `FormaKnot-v0.2.9-windows-x64-setup.exe` | `51eb226de5c37d9dbe7467c42cc60ed0ea2ef5cbce2b4efef389bfb22f366dff` |
+| `FormaKnot-v0.2.9-windows-x64-portable.zip` | `eb4e56fad5f4ff6cadbb8266641413897f017a326d34d8721484b57df92edb1f` |
+| `FormaKnot-v0.2.9-android-release.apk` | `562995f0cbfaabbc7a32e4cc1e926c1e960240d2cce9098003808924c2a6091c` |
 | `FormaKnot-v0.2.9-android-release.aab` | `86ba0a73ab05d245f816a394ef72bccb50c51d6fdeb77930ae968849d345db12` |
 
 ### Di Windows (PowerShell)
@@ -94,9 +94,9 @@ sha256sum -c SHA256SUMS.txt
 - **Layout Responsif Tablet & Layar Lipat**: UI menyesuaikan otomatis dari lebar `375px` ponsel hingga tablet split-view (`768px–1440px`) dengan `viewportFit: "cover"` aman terhadap poni/navigation bar.
 
 ### Menghubungkan Android/Tablet ke Worker LAN / Docker / Cloud *(Opsional)*
-Secara bawaan di ponsel & tablet, alat **Browser-Only / Lokal** (`Merge`, `Split`, `PDF Studio`, `Reposition PDF`, `Watermark`, `Images <-> PDF`, `Compress Image`, `Crop/Convert Image`, `CSV/JSON/MD -> PDF`, `Protect/Unlock PDF`, `Metadata Inspector`, `Client OCR`, `WASM Media`) langsung berjalan **offline di perangkat**.
+Secara otomatis saat tidak ada Worker eksternal yang tersambung, aplikasi Android & Tablet langsung menjalankan **32 dari 40 alat Hybrid/Browser** beserta **Interactive PDF Studio** (termasuk redaksi hitam permanen) dan **Pipeline Builder** langsung di perangkat tanpa menyentuh jaringan (`pdf-lib`, `pdfjs-dist`, Canvas, `JSZip`, `Tesseract.js`, dan `@ffmpeg/ffmpeg` WASM untuk media).
 
-Untuk memakai alat server berat (seperti `PDF -> Word/Excel/PPTX`, `AI Background Remover rembg`, `Universal Video 4K Upscaler`, atau `Visual Compare PDF Diff`) dari ponsel/tablet:
+Untuk menjalankan **8 alat khusus Worker** yang membutuhkan LibreOffice / `pdf2docx` / enkripsi AES-256 (`Word/Excel/PPT <-> PDF` dan `Kunci / Buka Kunci PDF AES-256`) atau mempercepat batch berat dari ponsel/tablet:
 1. Jalankan backend FormaKnot di PC/Laptop/Docker pada jaringan Wi-Fi yang sama:
    ```powershell
    cd backend

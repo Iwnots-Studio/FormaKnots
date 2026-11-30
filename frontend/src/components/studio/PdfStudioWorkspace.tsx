@@ -28,7 +28,9 @@ import {
   exportStudioPdfInBrowser,
   type StudioAnnotationItem,
 } from "@/lib/client-engines/pdfClient";
-import { postWorkerForm } from "@/lib/api/client";
+import { exportStudioPdfWithRedactionsInBrowser } from "@/lib/client-engines/pdfExtendedClient";
+import { WorkerApiError, postWorkerForm } from "@/lib/api/client";
+import { setCachedWorkerReachable } from "@/lib/platform/runtime";
 import { addHistoryEntry } from "@/lib/storage/historyDb";
 import { SignaturePadModal } from "./SignaturePadModal";
 import {
@@ -50,7 +52,7 @@ interface PageThumb {
 }
 
 export function PdfStudioWorkspace() {
-  const { locale, strictBrowserOnly } = useAppPrefs();
+  const { locale, preferLocalEngine } = useAppPrefs();
   const { stagedFiles, clearStagedFiles } = useStagedFiles();
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [thumbs, setThumbs] = useState<PageThumb[]>([]);
@@ -381,14 +383,6 @@ export function PdfStudioWorkspace() {
       setSelection({ kind: "annotation", id: newId });
       setActiveTool("select");
     } else if (activeTool === "redact") {
-      if (strictBrowserOnly) {
-        setErrorMsg(
-          locale === "id"
-            ? "Redaksi permanen membutuhkan worker PyMuPDF. Matikan Browser-Only untuk memakai Redact."
-            : "Permanent redaction requires the PyMuPDF worker. Disable Browser-Only mode to redact."
-        );
-        return;
-      }
       const newId = `${Date.now()}_red`;
       setRedactions((prev) => [
         ...prev,
@@ -415,7 +409,38 @@ export function PdfStudioWorkspace() {
       let finalBlob: Blob;
       let engine = "browser-pdf-lib";
 
-      if (redactions.length > 0 && !strictBrowserOnly) {
+      const runLocalExport = async () => {
+        setStudioProgress({
+          percent: 55,
+          currentFileIndex: 1,
+          totalFiles: 1,
+          activeLabel:
+            locale === "id"
+              ? "Memproses ekspor PDF Studio langsung di perangkat..."
+              : "Rendering PDF Studio export on device...",
+          stage: "processing",
+        });
+        const blob =
+          redactions.length > 0
+            ? await exportStudioPdfWithRedactionsInBrowser(
+                pdfFile,
+                pageOrder,
+                rotations,
+                annotations,
+                redactions
+              )
+            : await exportStudioPdfInBrowser(pdfFile, pageOrder, rotations, annotations);
+        setStudioProgress({
+          percent: 100,
+          currentFileIndex: 1,
+          totalFiles: 1,
+          activeLabel: locale === "id" ? "Ekspor PDF Studio selesai" : "Studio PDF export complete",
+          stage: "done",
+        });
+        return blob;
+      };
+
+      if (redactions.length > 0 && !preferLocalEngine) {
         const fd = new FormData();
         fd.append("file", pdfFile);
         fd.append("page_order_json", JSON.stringify(pageOrder));
@@ -440,45 +465,45 @@ export function PdfStudioWorkspace() {
         );
         fd.append("annotations_json", JSON.stringify(mappedAnns));
 
-        const res = await postWorkerForm(
-          "/api/v1/pdf/studio-export",
-          fd,
-          `${pdfFile.name.replace(/\.pdf$/i, "")}_edited.pdf`,
-          pdfFile.size,
-          (info) =>
-            setStudioProgress({
-              percent: info.percent,
-              currentFileIndex: 1,
-              totalFiles: 1,
-              activeLabel:
-                info.stage === "uploading"
-                  ? locale === "id"
-                    ? "Mengunggah PDF & redaksi ke worker..."
-                    : "Uploading PDF & redactions..."
-                  : locale === "id"
-                    ? "Menerapkan redaksi permanen di worker..."
-                    : "Applying permanent redactions...",
-              stage: info.stage,
-            })
-        );
-        finalBlob = res.blob;
-        engine = "pymupdf-studio";
+        try {
+          const res = await postWorkerForm(
+            "/api/v1/pdf/studio-export",
+            fd,
+            `${pdfFile.name.replace(/\.pdf$/i, "")}_edited.pdf`,
+            pdfFile.size,
+            (info) =>
+              setStudioProgress({
+                percent: info.percent,
+                currentFileIndex: 1,
+                totalFiles: 1,
+                activeLabel:
+                  info.stage === "uploading"
+                    ? locale === "id"
+                      ? "Mengunggah PDF & redaksi ke worker..."
+                      : "Uploading PDF & redactions..."
+                    : locale === "id"
+                      ? "Menerapkan redaksi permanen di worker..."
+                      : "Applying permanent redactions...",
+                stage: info.stage,
+              })
+          );
+          finalBlob = res.blob;
+          engine = "pymupdf-studio";
+        } catch (workerErr) {
+          if (
+            workerErr instanceof WorkerApiError &&
+            (workerErr.code === "network_unreachable" ||
+              workerErr.code === "desktop_worker_warming_up")
+          ) {
+            setCachedWorkerReachable(false);
+            finalBlob = await runLocalExport();
+            engine = "browser-pdf-lib";
+          } else {
+            throw workerErr;
+          }
+        }
       } else {
-        setStudioProgress({
-          percent: 55,
-          currentFileIndex: 1,
-          totalFiles: 1,
-          activeLabel: locale === "id" ? "Merender ekspor PDF lokal di browser..." : "Rendering local browser PDF...",
-          stage: "processing",
-        });
-        finalBlob = await exportStudioPdfInBrowser(pdfFile, pageOrder, rotations, annotations);
-        setStudioProgress({
-          percent: 100,
-          currentFileIndex: 1,
-          totalFiles: 1,
-          activeLabel: locale === "id" ? "Ekspor PDF Studio selesai" : "Studio PDF export complete",
-          stage: "done",
-        });
+        finalBlob = await runLocalExport();
       }
 
       setOutputBlob(finalBlob);

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { formatUserFriendlyError } from "@/lib/errors/humanizeError";
-import { saveExportedBlob } from "@/lib/platform/runtime";
+import { saveExportedBlob, setCachedWorkerReachable } from "@/lib/platform/runtime";
 import {
   AlertCircle,
   Archive,
@@ -28,6 +28,7 @@ import {
 import { formatBytes } from "@/lib/tools/autoDetect";
 import { useStagedFiles } from "@/lib/tools/StagedFilesContext";
 import {
+  WorkerApiError,
   cancelMediaJob,
   comparePdfsOnWorker,
   downloadMediaJob,
@@ -49,8 +50,29 @@ import {
   stripPdfMetadataInBrowser,
   watermarkPdfInBrowser,
 } from "@/lib/client-engines/pdfClient";
-import { processImageInBrowser, removeBackgroundInBrowser } from "@/lib/client-engines/imageClient";
-import { convertTabularInBrowser } from "@/lib/client-engines/dataClient";
+import {
+  addPageNumbersInBrowser,
+  comparePdfsInBrowser,
+  compressPdfInBrowser,
+  extractPdfTextInBrowser,
+  fillPdfFormsInBrowser,
+  inspectPdfFormsInBrowser,
+  layoutPdfInBrowser,
+  pdfToImagesInBrowser,
+  upscalePdfInBrowser,
+} from "@/lib/client-engines/pdfExtendedClient";
+import {
+  faviconPackInBrowser,
+  processImageInBrowser,
+  removeBackgroundInBrowser,
+  stripImageMetadataInBrowser,
+} from "@/lib/client-engines/imageClient";
+import {
+  convertTabularInBrowser,
+  ebookConvertInBrowser,
+  textDocumentToPdfInBrowser,
+} from "@/lib/client-engines/dataClient";
+import { optimizeZipInBrowser, packZipInBrowser } from "@/lib/client-engines/archiveClient";
 import { runOcrInBrowser } from "@/lib/client-engines/ocrClient";
 import { processMediaInBrowser } from "@/lib/client-engines/mediaClient";
 import { addHistoryEntry } from "@/lib/storage/historyDb";
@@ -274,8 +296,21 @@ function initialControlsForTool(slug: string): ControlValues {
   };
 }
 
+function isWorkerNetworkFailure(err: unknown): boolean {
+  if (err instanceof WorkerApiError) {
+    return err.code === "network_unreachable" || err.code === "desktop_worker_warming_up";
+  }
+  const msg = err instanceof Error ? err.message.toLowerCase() : "";
+  return (
+    msg.includes("network request") ||
+    msg.includes("failed to fetch") ||
+    msg.includes("networkerror") ||
+    msg.includes("load failed")
+  );
+}
+
 export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
-  const { locale, t, strictBrowserOnly } = useAppPrefs();
+  const { locale, t, strictBrowserOnly, preferLocalEngine, workerAvailable } = useAppPrefs();
   const { stagedFiles, clearStagedFiles } = useStagedFiles();
   const [files, setFiles] = useState<File[]>(() => {
     if (stagedFiles.length === 0) return [];
@@ -327,12 +362,33 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
     setTimeout(() => setCopiedShareLink(false), 2000);
   };
 
+  const runHybrid = async <T,>(
+    runWorker: () => Promise<T>,
+    runLocal: () => Promise<T>
+  ): Promise<T> => {
+    if (preferLocalEngine) {
+      return runLocal();
+    }
+    try {
+      return await runWorker();
+    } catch (err) {
+      if (isWorkerNetworkFailure(err)) {
+        setCachedWorkerReachable(false);
+        return runLocal();
+      }
+      throw err;
+    }
+  };
+
   const handleInspectPdfForms = async () => {
     if (files.length === 0) return;
     setInspectingForm(true);
     setErrorMsg(null);
     try {
-      const inspected = await inspectPdfFormsOnWorker(files[0]);
+      const inspected = await runHybrid(
+        () => inspectPdfFormsOnWorker(files[0]),
+        () => inspectPdfFormsInBrowser(files[0])
+      );
       setFormFields(inspected.fields);
       const nextVals: Record<string, string | boolean> = {};
       inspected.fields.forEach((f) => {
@@ -424,6 +480,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
   };
 
   const blockedByPrivacy = strictBrowserOnly && tool.executionMode === "server";
+  const workerMissingForServerTool = !strictBrowserOnly && !workerAvailable && tool.executionMode === "server";
   const catMeta = CATEGORY_META[tool.category];
 
   const handleRun = async () => {
@@ -500,7 +557,10 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
           );
         }
         syncProgress(allIndices, { percent: 35, stage: "processing" });
-        const cmp = await comparePdfsOnWorker(fileA, fileB);
+        const cmp = await runHybrid(
+          () => comparePdfsOnWorker(fileA, fileB),
+          () => comparePdfsInBrowser(fileA, fileB)
+        );
         syncProgress(allIndices, { percent: 100, stage: "done" });
         setCompareResult(cmp);
         return;
@@ -511,20 +571,50 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
         (files.length > 1 ||
           ![".zip", ".tar", ".tgz", ".gz"].some((ext) => files[0].name.toLowerCase().endsWith(ext)))
       ) {
-        const fd = new FormData();
-        files.forEach((f) => fd.append("files", f));
         const totalIn = files.reduce((s, f) => s + f.size, 0);
-        const res = await runWorkerForFiles(allIndices, "/api/v1/archive/pack", fd, "formaknot_bundle.zip", totalIn);
+        const itemRes = await runHybrid(
+          async () => {
+            const fd = new FormData();
+            files.forEach((f) => fd.append("files", f));
+            const res = await runWorkerForFiles(
+              allIndices,
+              "/api/v1/archive/pack",
+              fd,
+              "formaknot_bundle.zip",
+              totalIn
+            );
+            return {
+              blob: res.blob,
+              filename: res.filename,
+              outputBytes: res.outputBytes,
+              engineUsed: res.engineUsed,
+            };
+          },
+          async () => {
+            syncProgress(allIndices, { percent: 45, stage: "processing" });
+            const zipped = await packZipInBrowser(files);
+            syncProgress(allIndices, { percent: 100, stage: "done" });
+            return {
+              blob: zipped,
+              filename: "formaknot_bundle.zip",
+              outputBytes: zipped.size,
+              engineUsed: "browser-jszip",
+            };
+          }
+        );
         outList.push({
           id: `${Date.now()}_pack`,
           originalFile: files[0],
-          outputBlob: res.blob,
-          outputFilename: res.filename,
+          outputBlob: itemRes.blob,
+          outputFilename: itemRes.filename,
           originalBytes: totalIn,
-          outputBytes: res.outputBytes,
-          savedPercent: totalIn > res.outputBytes ? Number((((totalIn - res.outputBytes) / totalIn) * 100).toFixed(2)) : 0,
+          outputBytes: itemRes.outputBytes,
+          savedPercent:
+            totalIn > itemRes.outputBytes
+              ? Number((((totalIn - itemRes.outputBytes) / totalIn) * 100).toFixed(2))
+              : 0,
           targetReached: null,
-          engineUsed: res.engineUsed,
+          engineUsed: itemRes.engineUsed,
         });
       } else if (tool.slug === "merge-pdf") {
         syncProgress(allIndices, { percent: 35, stage: "processing" });
@@ -543,7 +633,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
           engineUsed: "browser-pdf-lib",
         });
       } else if (tool.slug === "images-to-pdf") {
-        const useBrowser = strictBrowserOnly || tool.executionMode === "hybrid";
+        const useBrowser = preferLocalEngine || tool.executionMode === "hybrid";
         if (useBrowser) {
           syncProgress(allIndices, { percent: 35, stage: "processing" });
           const pdfBlob = await imagesToPdfInBrowser(files, {
@@ -606,102 +696,154 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
                 engineUsed: "browser-pdf-lib",
               });
             }
-          } else if (tool.slug === "watermark-pdf" && (strictBrowserOnly || controls.presetTab === "preset")) {
-            const blob = await watermarkPdfInBrowser(file, {
-              text: controls.watermarkText,
-              opacity: controls.watermarkOpacity,
-              angle: controls.watermarkAngle,
-              fontSize: controls.watermarkFontSize,
-              colorHex: controls.watermarkColorHex,
-              position: controls.watermarkPosition,
-              customX: controls.watermarkCustomX,
-              customY: controls.watermarkCustomY,
-              pages: controls.pageRange,
-            });
-            outList.push({
-              id: `${Date.now()}_${i}`,
-              originalFile: file,
-              outputBlob: blob,
-              outputFilename: `${stem}_watermarked.pdf`,
-              originalBytes: file.size,
-              outputBytes: blob.size,
-              savedPercent: 0,
-              targetReached: null,
-              engineUsed: "browser-pdf-lib",
-            });
           } else if (tool.slug === "watermark-pdf") {
-            const fd = new FormData();
-            fd.append("file", file);
-            fd.append(
-              "options_json",
-              JSON.stringify({
+            const runLocalWatermark = async () => {
+              const blob = await watermarkPdfInBrowser(file, {
                 text: controls.watermarkText,
                 opacity: controls.watermarkOpacity,
                 angle: controls.watermarkAngle,
-                font_size: controls.watermarkFontSize,
-                color_hex: controls.watermarkColorHex,
+                fontSize: controls.watermarkFontSize,
+                colorHex: controls.watermarkColorHex,
                 position: controls.watermarkPosition,
-                custom_x: controls.watermarkCustomX,
-                custom_y: controls.watermarkCustomY,
+                customX: controls.watermarkCustomX,
+                customY: controls.watermarkCustomY,
                 pages: controls.pageRange,
-              })
-            );
-            const res = await runWorkerForFiles([i], "/api/v1/pdf/watermark", fd, `${stem}_watermarked.pdf`, file.size);
-            outList.push({
-              id: `${Date.now()}_${i}`,
-              originalFile: file,
-              outputBlob: res.blob,
-              outputFilename: res.filename,
-              originalBytes: res.originalBytes,
-              outputBytes: res.outputBytes,
-              savedPercent: res.savedPercent,
-              targetReached: null,
-              engineUsed: res.engineUsed,
-            });
+              });
+              return {
+                id: `${Date.now()}_${i}`,
+                originalFile: file,
+                outputBlob: blob,
+                outputFilename: `${stem}_watermarked.pdf`,
+                originalBytes: file.size,
+                outputBytes: blob.size,
+                savedPercent: 0,
+                targetReached: null,
+                engineUsed: "browser-pdf-lib",
+              };
+            };
+
+            if (preferLocalEngine || controls.presetTab === "preset") {
+              outList.push(await runLocalWatermark());
+            } else {
+              const fd = new FormData();
+              fd.append("file", file);
+              fd.append(
+                "options_json",
+                JSON.stringify({
+                  text: controls.watermarkText,
+                  opacity: controls.watermarkOpacity,
+                  angle: controls.watermarkAngle,
+                  font_size: controls.watermarkFontSize,
+                  color_hex: controls.watermarkColorHex,
+                  position: controls.watermarkPosition,
+                  custom_x: controls.watermarkCustomX,
+                  custom_y: controls.watermarkCustomY,
+                  pages: controls.pageRange,
+                })
+              );
+              const outItem = await runHybrid(
+                async () => {
+                  const res = await runWorkerForFiles(
+                    [i],
+                    "/api/v1/pdf/watermark",
+                    fd,
+                    `${stem}_watermarked.pdf`,
+                    file.size
+                  );
+                  return {
+                    id: `${Date.now()}_${i}`,
+                    originalFile: file,
+                    outputBlob: res.blob,
+                    outputFilename: res.filename,
+                    originalBytes: res.originalBytes,
+                    outputBytes: res.outputBytes,
+                    savedPercent: res.savedPercent,
+                    targetReached: null,
+                    engineUsed: res.engineUsed,
+                  };
+                },
+                runLocalWatermark
+              );
+              outList.push(outItem);
+            }
           } else if (tool.slug === "compress-pdf" || tool.slug === "target-size-pdf") {
-            const fd = new FormData();
-            fd.append("file", file);
-            fd.append(
-              "options_json",
-              JSON.stringify({
-                mode: controls.compressionMode,
-                target_bytes:
-                  controls.compressionMode === "target_size" || controls.presetTab === "custom"
-                    ? Math.max(1024, Math.round(controls.targetSizeKb * 1024))
-                    : null,
-                dpi: controls.dpi,
-                image_quality: controls.quality,
-                grayscale: controls.grayscale,
-                strip_metadata: controls.stripMetadata,
-                flatten: controls.flatten,
-              })
+            const targetBytesVal =
+              controls.compressionMode === "target_size" || controls.presetTab === "custom"
+                ? Math.max(1024, Math.round(controls.targetSizeKb * 1024))
+                : null;
+            const outItem = await runHybrid(
+              async () => {
+                const fd = new FormData();
+                fd.append("file", file);
+                fd.append(
+                  "options_json",
+                  JSON.stringify({
+                    mode: controls.compressionMode,
+                    target_bytes: targetBytesVal,
+                    dpi: controls.dpi,
+                    image_quality: controls.quality,
+                    grayscale: controls.grayscale,
+                    strip_metadata: controls.stripMetadata,
+                    flatten: controls.flatten,
+                  })
+                );
+                const res = await runWorkerForFiles(
+                  [i],
+                  "/api/v1/pdf/compress",
+                  fd,
+                  `${stem}_compressed.pdf`,
+                  file.size
+                );
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: res.blob,
+                  outputFilename: res.filename,
+                  originalBytes: res.originalBytes,
+                  outputBytes: res.outputBytes,
+                  savedPercent: res.savedPercent,
+                  targetReached: res.targetReached,
+                  engineUsed: res.engineUsed,
+                };
+              },
+              async () => {
+                const res = await compressPdfInBrowser(
+                  file,
+                  {
+                    mode: controls.compressionMode,
+                    targetBytes: targetBytesVal,
+                    dpi: controls.dpi,
+                    quality: controls.quality,
+                    grayscale: controls.grayscale,
+                    stripMetadata: controls.stripMetadata,
+                  },
+                  (pct) => syncProgress([i], { percent: pct, stage: "processing" })
+                );
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: res.blob,
+                  outputFilename: `${stem}_compressed.pdf`,
+                  originalBytes: res.originalBytes,
+                  outputBytes: res.outputBytes,
+                  savedPercent: res.savedPercent,
+                  targetReached: res.targetReached,
+                  engineUsed: res.engineUsed,
+                };
+              }
             );
-            const res = await runWorkerForFiles([i], "/api/v1/pdf/compress", fd, `${stem}_compressed.pdf`, file.size);
-            outList.push({
-              id: `${Date.now()}_${i}`,
-              originalFile: file,
-              outputBlob: res.blob,
-              outputFilename: res.filename,
-              originalBytes: res.originalBytes,
-              outputBytes: res.outputBytes,
-              savedPercent: res.savedPercent,
-              targetReached: res.targetReached,
-              engineUsed: res.engineUsed,
-            });
+            outList.push(outItem);
           } else if (tool.slug === "compress-image" || tool.slug === "image-converter") {
             const browserFormats = ["webp", "jpg", "png", "avif"];
-            const canUseBrowser =
-              browserFormats.includes(controls.outputImageFormat) &&
-              (strictBrowserOnly || controls.upscaleFactor <= 1);
-            if (canUseBrowser) {
-              const mode =
-                controls.compressionMode === "basic"
-                  ? "balanced"
-                  : controls.compressionMode;
+            const mode = controls.compressionMode === "basic" ? "balanced" : controls.compressionMode;
+            const runLocalImg = async () => {
+              const localFmt = browserFormats.includes(controls.outputImageFormat)
+                ? (controls.outputImageFormat as "webp" | "jpg" | "png" | "avif")
+                : "png";
               const res = await processImageInBrowser(
                 file,
                 {
-                  outputFormat: controls.outputImageFormat as "webp" | "jpg" | "png" | "avif",
+                  outputFormat: localFmt,
                   mode,
                   quality: controls.quality,
                   targetBytes:
@@ -718,7 +860,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
                 },
                 (pct) => syncProgress([i], { percent: pct, stage: "processing" })
               );
-              outList.push({
+              return {
                 id: `${Date.now()}_${i}`,
                 originalFile: file,
                 outputBlob: res.blob,
@@ -728,125 +870,128 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
                 savedPercent: res.savedPercent,
                 targetReached: res.targetReached,
                 engineUsed: res.engineUsed,
-              });
+              };
+            };
+            const canUseBrowserFirst =
+              browserFormats.includes(controls.outputImageFormat) &&
+              (preferLocalEngine || controls.upscaleFactor <= 1);
+            if (canUseBrowserFirst) {
+              outList.push(await runLocalImg());
             } else {
-              const fd = new FormData();
-              fd.append("file", file);
-              const mode = controls.compressionMode === "basic" ? "balanced" : controls.compressionMode;
-              fd.append(
-                "options_json",
-                JSON.stringify({
-                  output_format: controls.outputImageFormat,
-                  mode,
-                  quality: controls.quality,
-                  target_bytes:
-                    mode === "target_size" ? Math.round(controls.targetSizeKb * 1024) : null,
-                  width: controls.resizeWidth ? Number(controls.resizeWidth) : null,
-                  height: controls.resizeHeight ? Number(controls.resizeHeight) : null,
-                  keep_aspect_ratio: controls.keepAspectRatio,
-                  rotate_deg: controls.rotateDeg,
-                  strip_exif: controls.stripMetadata,
-                  upscale_factor: controls.upscaleFactor,
-                  upscale_mode: controls.upscaleMode,
-                  sharpen_amount: controls.sharpenAmount,
-                })
-              );
-              const res = await runWorkerForFiles(
-                [i],
-                "/api/v1/image/process",
-                fd,
-                `${stem}.${controls.outputImageFormat}`,
-                file.size
-              );
-              outList.push({
-                id: `${Date.now()}_${i}`,
-                originalFile: file,
-                outputBlob: res.blob,
-                outputFilename: res.filename,
-                originalBytes: res.originalBytes,
-                outputBytes: res.outputBytes,
-                savedPercent: res.savedPercent,
-                targetReached: res.targetReached,
-                engineUsed: res.engineUsed,
-              });
+              const outItem = await runHybrid<ProcessedItemResult>(async () => {
+                const fd = new FormData();
+                fd.append("file", file);
+                fd.append(
+                  "options_json",
+                  JSON.stringify({
+                    output_format: controls.outputImageFormat,
+                    mode,
+                    quality: controls.quality,
+                    target_bytes:
+                      mode === "target_size" ? Math.round(controls.targetSizeKb * 1024) : null,
+                    width: controls.resizeWidth ? Number(controls.resizeWidth) : null,
+                    height: controls.resizeHeight ? Number(controls.resizeHeight) : null,
+                    keep_aspect_ratio: controls.keepAspectRatio,
+                    rotate_deg: controls.rotateDeg,
+                    strip_exif: controls.stripMetadata,
+                    upscale_factor: controls.upscaleFactor,
+                    upscale_mode: controls.upscaleMode,
+                    sharpen_amount: controls.sharpenAmount,
+                  })
+                );
+                const res = await runWorkerForFiles(
+                  [i],
+                  "/api/v1/image/process",
+                  fd,
+                  `${stem}.${controls.outputImageFormat}`,
+                  file.size
+                );
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: res.blob,
+                  outputFilename: res.filename,
+                  originalBytes: res.originalBytes,
+                  outputBytes: res.outputBytes,
+                  savedPercent: res.savedPercent,
+                  targetReached: res.targetReached,
+                  engineUsed: res.engineUsed,
+                };
+              }, runLocalImg);
+              outList.push(outItem);
             }
           } else if (tool.slug === "remove-background") {
             const bgFmt =
               controls.outputImageFormat === "jpg" || controls.outputImageFormat === "webp"
                 ? controls.outputImageFormat
                 : "png";
-            if (strictBrowserOnly) {
-              const res = await removeBackgroundInBrowser(
-                file,
-                {
-                  bgMode: controls.bgRemoveMode,
-                  bgColorHex: controls.bgRemoveColorHex,
-                  bgBlurRadius: controls.bgRemoveBlurRadius,
-                  featherPx: controls.bgRemoveFeatherPx,
-                  tolerance: controls.bgRemoveTolerance,
-                  outputFormat: bgFmt,
-                },
-                (pct) => syncProgress([i], { percent: pct, stage: "processing" })
-              );
-              outList.push({
-                id: `${Date.now()}_${i}`,
-                originalFile: file,
-                outputBlob: res.blob,
-                outputFilename: res.filename,
-                originalBytes: res.originalBytes,
-                outputBytes: res.outputBytes,
-                savedPercent: res.savedPercent,
-                targetReached: null,
-                engineUsed: res.engineUsed,
-                bgRemoveConfig: {
-                  bgMode: controls.bgRemoveMode,
-                  bgColorHex: controls.bgRemoveColorHex,
-                  bgBlurRadius: controls.bgRemoveBlurRadius,
-                  featherPx: controls.bgRemoveFeatherPx,
-                  outputFormat: bgFmt,
-                },
-              });
-            } else {
-              const fd = new FormData();
-              fd.append("file", file);
-              fd.append(
-                "options_json",
-                JSON.stringify({
-                  model: controls.bgRemoveModel,
-                  alpha_matting: controls.bgRemoveAlphaMatting,
-                  feather_px: controls.bgRemoveFeatherPx,
-                  bg_mode: controls.bgRemoveMode,
-                  bg_color_hex: controls.bgRemoveColorHex,
-                  bg_blur_radius: controls.bgRemoveBlurRadius,
-                  output_format: bgFmt,
-                })
-              );
-              const res = await runWorkerForFiles(
-                [i],
-                "/api/v1/image/remove-bg",
-                fd,
-                `${stem}_nobg.${bgFmt}`,
-                file.size
-              );
-              outList.push({
-                id: `${Date.now()}_${i}`,
-                originalFile: file,
-                outputBlob: res.blob,
-                outputFilename: res.filename,
-                originalBytes: res.originalBytes,
-                outputBytes: res.outputBytes,
-                savedPercent: res.savedPercent,
-                targetReached: null,
-                engineUsed: res.engineUsed,
-                bgRemoveConfig: {
-                  bgMode: controls.bgRemoveMode,
-                  bgColorHex: controls.bgRemoveColorHex,
-                  bgBlurRadius: controls.bgRemoveBlurRadius,
-                  featherPx: controls.bgRemoveFeatherPx,
-                  outputFormat: bgFmt,
-                },
-              });
-            }
+            const bgCfg = {
+              bgMode: controls.bgRemoveMode,
+              bgColorHex: controls.bgRemoveColorHex,
+              bgBlurRadius: controls.bgRemoveBlurRadius,
+              featherPx: controls.bgRemoveFeatherPx,
+              outputFormat: bgFmt as "png" | "jpg" | "webp",
+            };
+            const outItem = await runHybrid(
+              async () => {
+                const fd = new FormData();
+                fd.append("file", file);
+                fd.append(
+                  "options_json",
+                  JSON.stringify({
+                    model: controls.bgRemoveModel,
+                    alpha_matting: controls.bgRemoveAlphaMatting,
+                    feather_px: controls.bgRemoveFeatherPx,
+                    bg_mode: controls.bgRemoveMode,
+                    bg_color_hex: controls.bgRemoveColorHex,
+                    bg_blur_radius: controls.bgRemoveBlurRadius,
+                    output_format: bgFmt,
+                  })
+                );
+                const res = await runWorkerForFiles(
+                  [i],
+                  "/api/v1/image/remove-bg",
+                  fd,
+                  `${stem}_nobg.${bgFmt}`,
+                  file.size
+                );
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: res.blob,
+                  outputFilename: res.filename,
+                  originalBytes: res.originalBytes,
+                  outputBytes: res.outputBytes,
+                  savedPercent: res.savedPercent,
+                  targetReached: null,
+                  engineUsed: res.engineUsed,
+                  bgRemoveConfig: bgCfg,
+                };
+              },
+              async () => {
+                const res = await removeBackgroundInBrowser(
+                  file,
+                  {
+                    ...bgCfg,
+                    tolerance: controls.bgRemoveTolerance,
+                  },
+                  (pct) => syncProgress([i], { percent: pct, stage: "processing" })
+                );
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: res.blob,
+                  outputFilename: res.filename,
+                  originalBytes: res.originalBytes,
+                  outputBytes: res.outputBytes,
+                  savedPercent: res.savedPercent,
+                  targetReached: null,
+                  engineUsed: res.engineUsed,
+                  bgRemoveConfig: bgCfg,
+                };
+              }
+            );
+            outList.push(outItem);
           } else if (
             ["compress-video", "video-converter", "video-to-gif", "compress-audio", "audio-converter", "extract-audio"].includes(
               tool.slug
@@ -877,147 +1022,271 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
               audio_enhance: controls.audioEnhance,
             };
 
-            if (strictBrowserOnly) {
-              setMediaProgress({ job_id: "wasm", status: "running", progress: 5, eta_sec: null });
-              const res = await processMediaInBrowser(
-                file,
-                {
-                  outputFormat: controls.mediaFormat,
-                  crf: controls.crf,
-                  audioBitrateKbps: controls.audioBitrateKbps,
-                  resolution: controls.resolution,
-                  trimStartSec: controls.trimStartSec ? Number(controls.trimStartSec) : null,
-                  trimEndSec: controls.trimEndSec ? Number(controls.trimEndSec) : null,
-                  muteAudio: controls.muteAudio,
-                  upscaleFactor: controls.upscaleFactor,
-                  upscaleSharpen: controls.upscaleSharpen,
-                  audioSampleRate: controls.audioSampleRate,
-                  audioEnhance: controls.audioEnhance,
-                },
-                (pct) => {
-                  setMediaProgress({ job_id: "wasm", status: "running", progress: pct, eta_sec: null });
-                  syncProgress([i], { percent: pct, stage: "processing" });
-                }
-              );
-              const savedPct =
-                file.size > res.blob.size
-                  ? Number((((file.size - res.blob.size) / file.size) * 100).toFixed(2))
-                  : 0;
-              outList.push({
-                id: `${Date.now()}_${i}`,
-                originalFile: file,
-                outputBlob: res.blob,
-                outputFilename: res.filename,
-                originalBytes: file.size,
-                outputBytes: res.blob.size,
-                savedPercent: savedPct,
-                targetReached: null,
-                engineUsed: res.engineUsed,
-              });
-            } else {
-              const res = await runWorkerMediaJobWithSse(
-                file,
-                mediaOptions,
-                `${stem}.${controls.mediaFormat}`,
-                (pct) => syncProgress([i], { percent: pct, stage: "processing" })
-              );
-              outList.push({
-                id: `${Date.now()}_${i}`,
-                originalFile: file,
-                outputBlob: res.blob,
-                outputFilename: res.filename,
-                originalBytes: res.originalBytes,
-                outputBytes: res.outputBytes,
-                savedPercent: res.savedPercent,
-                targetReached: res.targetReached,
-                engineUsed: res.engineUsed,
-              });
-            }
+            const outItem = await runHybrid(
+              async () => {
+                const res = await runWorkerMediaJobWithSse(
+                  file,
+                  mediaOptions,
+                  `${stem}.${controls.mediaFormat}`,
+                  (pct) => syncProgress([i], { percent: pct, stage: "processing" })
+                );
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: res.blob,
+                  outputFilename: res.filename,
+                  originalBytes: res.originalBytes,
+                  outputBytes: res.outputBytes,
+                  savedPercent: res.savedPercent,
+                  targetReached: res.targetReached,
+                  engineUsed: res.engineUsed,
+                };
+              },
+              async () => {
+                setMediaProgress({ job_id: "wasm", status: "running", progress: 5, eta_sec: null });
+                const res = await processMediaInBrowser(
+                  file,
+                  {
+                    outputFormat: controls.mediaFormat,
+                    crf: controls.crf,
+                    audioBitrateKbps: controls.audioBitrateKbps,
+                    resolution: controls.resolution,
+                    trimStartSec: controls.trimStartSec ? Number(controls.trimStartSec) : null,
+                    trimEndSec: controls.trimEndSec ? Number(controls.trimEndSec) : null,
+                    muteAudio: controls.muteAudio,
+                    upscaleFactor: controls.upscaleFactor,
+                    upscaleSharpen: controls.upscaleSharpen,
+                    audioSampleRate: controls.audioSampleRate,
+                    audioEnhance: controls.audioEnhance,
+                  },
+                  (pct) => {
+                    setMediaProgress({ job_id: "wasm", status: "running", progress: pct, eta_sec: null });
+                    syncProgress([i], { percent: pct, stage: "processing" });
+                  }
+                );
+                const savedPct =
+                  file.size > res.blob.size
+                    ? Number((((file.size - res.blob.size) / file.size) * 100).toFixed(2))
+                    : 0;
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: res.blob,
+                  outputFilename: res.filename,
+                  originalBytes: file.size,
+                  outputBytes: res.blob.size,
+                  savedPercent: savedPct,
+                  targetReached: null,
+                  engineUsed: res.engineUsed,
+                };
+              }
+            );
+            outList.push(outItem);
           } else if (tool.slug === "pdf-to-images") {
-            const fd = new FormData();
-            fd.append("file", file);
-            fd.append("fmt", controls.outputImageFormat === "jpg" ? "jpg" : "png");
-            fd.append("dpi", String(controls.dpi));
-            fd.append("page_range", controls.pageRange);
-            fd.append("upscale_factor", String(controls.upscaleFactor));
-            fd.append("upscale_mode", controls.upscaleMode);
-            const res = await runWorkerForFiles([i], "/api/v1/pdf/to-images", fd, `${stem}_pages.zip`, file.size);
-            outList.push({
-              id: `${Date.now()}_${i}`,
-              originalFile: file,
-              outputBlob: res.blob,
-              outputFilename: res.filename,
-              originalBytes: res.originalBytes,
-              outputBytes: res.outputBytes,
-              savedPercent: 0,
-              targetReached: null,
-              engineUsed: "pymupdf",
-            });
+            const imgFmt =
+              controls.outputImageFormat === "jpg"
+                ? "jpg"
+                : controls.outputImageFormat === "webp"
+                  ? "webp"
+                  : "png";
+            const outItem = await runHybrid(
+              async () => {
+                const fd = new FormData();
+                fd.append("file", file);
+                fd.append("fmt", imgFmt === "jpg" ? "jpg" : "png");
+                fd.append("dpi", String(controls.dpi));
+                fd.append("page_range", controls.pageRange);
+                fd.append("upscale_factor", String(controls.upscaleFactor));
+                fd.append("upscale_mode", controls.upscaleMode);
+                const res = await runWorkerForFiles(
+                  [i],
+                  "/api/v1/pdf/to-images",
+                  fd,
+                  `${stem}_pages.zip`,
+                  file.size
+                );
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: res.blob,
+                  outputFilename: res.filename,
+                  originalBytes: res.originalBytes,
+                  outputBytes: res.outputBytes,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: "pymupdf",
+                };
+              },
+              async () => {
+                const zipBlob = await pdfToImagesInBrowser(
+                  file,
+                  {
+                    format: imgFmt,
+                    dpi: controls.dpi,
+                    pageRange: controls.pageRange,
+                    upscaleFactor: controls.upscaleFactor,
+                  },
+                  (pct) => syncProgress([i], { percent: pct, stage: "processing" })
+                );
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: zipBlob,
+                  outputFilename: `${stem}_pages.zip`,
+                  originalBytes: file.size,
+                  outputBytes: zipBlob.size,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: "browser-pdfjs-images",
+                };
+              }
+            );
+            outList.push(outItem);
           } else if (
             ["word-to-pdf", "excel-to-pdf", "ppt-to-pdf", "markdown-to-pdf", "data-to-pdf", "ebook-converter", "pdf-to-word", "pdf-to-excel", "pdf-to-ppt", "pdf-to-text"].includes(
               tool.slug
             )
           ) {
-            if (
+            const lowerName = file.name.toLowerCase();
+            const canTabularLocal =
               tool.slug === "data-to-pdf" &&
-              strictBrowserOnly &&
               ["json", "csv", "md"].includes(controls.docTargetFormat) &&
-              (file.name.endsWith(".csv") || file.name.endsWith(".json"))
-            ) {
-              const out = await convertTabularInBrowser(
-                file,
-                controls.docTargetFormat as "json" | "csv" | "md"
-              );
-              outList.push({
-                id: `${Date.now()}_${i}`,
-                originalFile: file,
-                outputBlob: out.blob,
-                outputFilename: out.filename,
-                originalBytes: file.size,
-                outputBytes: out.blob.size,
-                savedPercent: 0,
-                targetReached: null,
-                engineUsed: "browser-tabular",
-                textPreview: await out.blob.text(),
-              });
-            } else {
-              const fd = new FormData();
-              fd.append("file", file);
-              fd.append(
-                "options_json",
-                JSON.stringify({
-                  target_format: controls.docTargetFormat,
-                  page_size: controls.pageSize,
-                  orientation: controls.orientation,
-                  margin_mm: controls.marginMm,
-                  page_range: controls.pageRange,
-                  dpi: controls.dpi,
-                  upscale_factor: controls.upscaleFactor,
-                })
-              );
-              const res = await runWorkerForFiles(
-                [i],
-                "/api/v1/convert/document",
-                fd,
-                `${stem}.${controls.docTargetFormat}`,
-                file.size
-              );
-              let textPreview: string | undefined;
-              if (["txt", "md", "csv", "json", "html"].includes(controls.docTargetFormat)) {
-                textPreview = await res.blob.text();
+              (lowerName.endsWith(".csv") || lowerName.endsWith(".json"));
+            const canDocPdfLocal =
+              (tool.slug === "markdown-to-pdf" || tool.slug === "data-to-pdf") &&
+              controls.docTargetFormat === "pdf";
+            const canPdfTextLocal =
+              tool.slug === "pdf-to-text" &&
+              ["txt", "md", "html"].includes(controls.docTargetFormat);
+            const canEbookLocal =
+              tool.slug === "ebook-converter" &&
+              (lowerName.endsWith(".epub") || controls.docTargetFormat === "epub") &&
+              ["epub", "pdf", "md", "html", "txt"].includes(controls.docTargetFormat);
+
+            const runLocalDoc = async (): Promise<ProcessedItemResult> => {
+              if (canTabularLocal) {
+                const out = await convertTabularInBrowser(
+                  file,
+                  controls.docTargetFormat as "json" | "csv" | "md"
+                );
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: out.blob,
+                  outputFilename: out.filename,
+                  originalBytes: file.size,
+                  outputBytes: out.blob.size,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: "browser-tabular",
+                  textPreview: await out.blob.text(),
+                };
               }
-              outList.push({
-                id: `${Date.now()}_${i}`,
-                originalFile: file,
-                outputBlob: res.blob,
-                outputFilename: res.filename,
-                originalBytes: res.originalBytes,
-                outputBytes: res.outputBytes,
-                savedPercent: 0,
-                targetReached: null,
-                engineUsed: res.engineUsed,
-                textPreview,
-              });
+              if (canPdfTextLocal) {
+                const out = await extractPdfTextInBrowser(
+                  file,
+                  controls.docTargetFormat as "txt" | "md" | "html",
+                  controls.pageRange
+                );
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: out.blob,
+                  outputFilename: out.filename,
+                  originalBytes: file.size,
+                  outputBytes: out.blob.size,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: "browser-pdfjs-text",
+                  textPreview: out.textPreview,
+                };
+              }
+              if (canEbookLocal) {
+                const out = await ebookConvertInBrowser(file, controls.docTargetFormat);
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: out.blob,
+                  outputFilename: out.filename,
+                  originalBytes: file.size,
+                  outputBytes: out.blob.size,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: "browser-epub-jszip",
+                  textPreview: out.textPreview,
+                };
+              }
+              if (canDocPdfLocal) {
+                const pdfBlob = await textDocumentToPdfInBrowser(file, {
+                  pageSize: controls.pageSize,
+                  orientation: controls.orientation,
+                  marginMm: controls.marginMm,
+                });
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: pdfBlob,
+                  outputFilename: `${stem}.pdf`,
+                  originalBytes: file.size,
+                  outputBytes: pdfBlob.size,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: "browser-pdf-lib",
+                };
+              }
+              throw new Error(
+                "Konversi dokumen Office (.docx/.xlsx/.pptx) memerlukan Worker PC/Docker. Hubungkan Worker lewat menu Privasi."
+              );
+            };
+
+            const hasLocalDocEngine =
+              canTabularLocal || canDocPdfLocal || canPdfTextLocal || canEbookLocal;
+
+            if (preferLocalEngine && hasLocalDocEngine) {
+              outList.push(await runLocalDoc());
+            } else {
+              const runDocWorker = async (): Promise<ProcessedItemResult> => {
+                const fd = new FormData();
+                fd.append("file", file);
+                fd.append(
+                  "options_json",
+                  JSON.stringify({
+                    target_format: controls.docTargetFormat,
+                    page_size: controls.pageSize,
+                    orientation: controls.orientation,
+                    margin_mm: controls.marginMm,
+                    page_range: controls.pageRange,
+                    dpi: controls.dpi,
+                    upscale_factor: controls.upscaleFactor,
+                  })
+                );
+                const res = await runWorkerForFiles(
+                  [i],
+                  "/api/v1/convert/document",
+                  fd,
+                  `${stem}.${controls.docTargetFormat}`,
+                  file.size
+                );
+                let textPreview: string | undefined;
+                if (["txt", "md", "csv", "json", "html"].includes(controls.docTargetFormat)) {
+                  textPreview = await res.blob.text();
+                }
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: res.blob,
+                  outputFilename: res.filename,
+                  originalBytes: res.originalBytes,
+                  outputBytes: res.outputBytes,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: res.engineUsed,
+                  textPreview,
+                };
+              };
+              outList.push(
+                hasLocalDocEngine ? await runHybrid(runDocWorker, runLocalDoc) : await runDocWorker()
+              );
             }
           } else if (tool.slug === "protect-pdf") {
             if (!controls.pdfPassword) {
@@ -1065,22 +1334,42 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
               engineUsed: "pikepdf",
             });
           } else if (tool.slug === "ocr-extract") {
-            if (strictBrowserOnly && !file.name.toLowerCase().endsWith(".pdf")) {
-              const txt = await runOcrInBrowser(file, controls.ocrLanguage);
+            const runLocalOcr = async (): Promise<ProcessedItemResult> => {
+              const txt = await runOcrInBrowser(file, controls.ocrLanguage, (pct) =>
+                syncProgress([i], { percent: pct, stage: "processing" })
+              );
+              if (controls.ocrOutputFormat === "searchable_pdf") {
+                const txtFile = new File([txt], `${stem}.txt`, { type: "text/plain" });
+                const pdfBlob = await textDocumentToPdfInBrowser(txtFile);
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: pdfBlob,
+                  outputFilename: `${stem}_ocr.pdf`,
+                  originalBytes: file.size,
+                  outputBytes: pdfBlob.size,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: "browser-tesseract-pdf",
+                };
+              }
+              const outExt = controls.ocrOutputFormat === "md" ? "md" : "txt";
               const blob = new Blob([txt], { type: "text/plain" });
-              outList.push({
+              return {
                 id: `${Date.now()}_${i}`,
                 originalFile: file,
                 outputBlob: blob,
-                outputFilename: `${stem}_ocr.txt`,
+                outputFilename: `${stem}_ocr.${outExt}`,
                 originalBytes: file.size,
                 outputBytes: blob.size,
                 savedPercent: 0,
                 targetReached: null,
                 engineUsed: "browser-tesseract-js",
                 textPreview: txt,
-              });
-            } else {
+              };
+            };
+
+            const outItem = await runHybrid<ProcessedItemResult>(async () => {
               const fd = new FormData();
               fd.append("file", file);
               fd.append(
@@ -1091,10 +1380,17 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
                   dpi: controls.dpi,
                 })
               );
-              const ext = controls.ocrOutputFormat === "searchable_pdf" ? "pdf" : controls.ocrOutputFormat;
-              const res = await runWorkerForFiles([i], "/api/v1/ocr/extract", fd, `${stem}_ocr.${ext}`, file.size);
+              const ext =
+                controls.ocrOutputFormat === "searchable_pdf" ? "pdf" : controls.ocrOutputFormat;
+              const res = await runWorkerForFiles(
+                [i],
+                "/api/v1/ocr/extract",
+                fd,
+                `${stem}_ocr.${ext}`,
+                file.size
+              );
               const textPreview = ["txt", "md"].includes(ext) ? await res.blob.text() : undefined;
-              outList.push({
+              return {
                 id: `${Date.now()}_${i}`,
                 originalFile: file,
                 outputBlob: res.blob,
@@ -1105,23 +1401,50 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
                 targetReached: null,
                 engineUsed: res.engineUsed,
                 textPreview,
-              });
-            }
+              };
+            }, runLocalOcr);
+            outList.push(outItem);
           } else if (tool.slug === "metadata-stripper") {
-            if (strictBrowserOnly && file.name.toLowerCase().endsWith(".pdf")) {
-              const cleanPdf = await stripPdfMetadataInBrowser(file);
-              outList.push({
-                id: `${Date.now()}_${i}`,
-                originalFile: file,
-                outputBlob: cleanPdf,
-                outputFilename: `${stem}_clean.pdf`,
-                originalBytes: file.size,
-                outputBytes: cleanPdf.size,
-                savedPercent: 0,
-                targetReached: null,
-                engineUsed: "browser-pdf-lib",
-              });
-            } else {
+            const isPdfFile = file.name.toLowerCase().endsWith(".pdf");
+            const isImgFile = /\.(png|jpe?g|webp|avif|bmp)$/i.test(file.name);
+            const runLocalStrip = async (): Promise<ProcessedItemResult> => {
+              if (isPdfFile) {
+                const cleanPdf = await stripPdfMetadataInBrowser(file);
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: cleanPdf,
+                  outputFilename: `${stem}_clean.pdf`,
+                  originalBytes: file.size,
+                  outputBytes: cleanPdf.size,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: "browser-pdf-lib",
+                };
+              }
+              if (isImgFile) {
+                const cleanImg = await stripImageMetadataInBrowser(file);
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: cleanImg.blob,
+                  outputFilename: cleanImg.filename,
+                  originalBytes: file.size,
+                  outputBytes: cleanImg.blob.size,
+                  savedPercent:
+                    file.size > cleanImg.blob.size
+                      ? Number((((file.size - cleanImg.blob.size) / file.size) * 100).toFixed(2))
+                      : 0,
+                  targetReached: null,
+                  engineUsed: "browser-canvas-clean",
+                };
+              }
+              throw new Error(
+                "Pembersihan metadata media audio/video membutuhkan Worker PC/Docker. Hubungkan Worker di menu Privasi."
+              );
+            };
+
+            const runWorkerStrip = async (): Promise<ProcessedItemResult> => {
               let metadataBefore: Record<string, string> | undefined;
               try {
                 const inspected = await inspectFileMetadataOnWorker(file);
@@ -1132,8 +1455,14 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
               const fd = new FormData();
               fd.append("file", file);
               const ext = file.name.split(".").pop() || "bin";
-              const res = await runWorkerForFiles([i], "/api/v1/privacy/strip", fd, `${stem}_clean.${ext}`, file.size);
-              outList.push({
+              const res = await runWorkerForFiles(
+                [i],
+                "/api/v1/privacy/strip",
+                fd,
+                `${stem}_clean.${ext}`,
+                file.size
+              );
+              return {
                 id: `${Date.now()}_${i}`,
                 originalFile: file,
                 outputBlob: res.blob,
@@ -1145,326 +1474,534 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
                 engineUsed: "privacy-stripper",
                 removedFields: res.removedFields,
                 metadataBefore,
-              });
-            }
+              };
+            };
+
+            outList.push(
+              isPdfFile || isImgFile
+                ? await runHybrid(runWorkerStrip, runLocalStrip)
+                : await runWorkerStrip()
+            );
           } else if (tool.slug === "archive-optimizer") {
-            const fd = new FormData();
-            fd.append("file", file);
-            fd.append(
-              "options_json",
-              JSON.stringify({
-                image_quality: controls.archiveImageQuality,
-                convert_images_to: controls.archiveConvertImages,
-                pdf_mode: controls.archivePdfMode,
-                strip_metadata: controls.stripMetadata,
-                upscale_factor: controls.upscaleFactor,
-                upscale_mode: controls.upscaleMode,
-              })
+            const outItem = await runHybrid(
+              async () => {
+                const fd = new FormData();
+                fd.append("file", file);
+                fd.append(
+                  "options_json",
+                  JSON.stringify({
+                    image_quality: controls.archiveImageQuality,
+                    convert_images_to: controls.archiveConvertImages,
+                    pdf_mode: controls.archivePdfMode,
+                    strip_metadata: controls.stripMetadata,
+                    upscale_factor: controls.upscaleFactor,
+                    upscale_mode: controls.upscaleMode,
+                  })
+                );
+                const res = await runWorkerForFiles(
+                  [i],
+                  "/api/v1/archive/optimize",
+                  fd,
+                  `${stem}_optimized.zip`,
+                  file.size
+                );
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: res.blob,
+                  outputFilename: res.filename,
+                  originalBytes: res.originalBytes,
+                  outputBytes: res.outputBytes,
+                  savedPercent: res.savedPercent,
+                  targetReached: null,
+                  engineUsed: res.engineUsed,
+                };
+              },
+              async () => {
+                const optBlob = await optimizeZipInBrowser(
+                  file,
+                  {
+                    imageQuality: controls.archiveImageQuality,
+                    convertImagesTo: controls.archiveConvertImages,
+                    upscaleFactor: controls.upscaleFactor,
+                    upscaleMode: controls.upscaleMode,
+                  },
+                  (pct) => syncProgress([i], { percent: pct, stage: "processing" })
+                );
+                const saved = Math.max(0, file.size - optBlob.size);
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: optBlob,
+                  outputFilename: `${stem}_optimized.zip`,
+                  originalBytes: file.size,
+                  outputBytes: optBlob.size,
+                  savedPercent: file.size > 0 ? Number(((saved / file.size) * 100).toFixed(2)) : 0,
+                  targetReached: null,
+                  engineUsed: "browser-jszip-optimize",
+                };
+              }
             );
-            const res = await runWorkerForFiles(
-              [i],
-              "/api/v1/archive/optimize",
-              fd,
-              `${stem}_optimized.zip`,
-              file.size
-            );
-            outList.push({
-              id: `${Date.now()}_${i}`,
-              originalFile: file,
-              outputBlob: res.blob,
-              outputFilename: res.filename,
-              originalBytes: res.originalBytes,
-              outputBytes: res.outputBytes,
-              savedPercent: res.savedPercent,
-              targetReached: null,
-              engineUsed: res.engineUsed,
-            });
+            outList.push(outItem);
           } else if (tool.slug === "favicon-generator") {
-            const fd = new FormData();
-            fd.append("file", file);
-            fd.append(
-              "options_json",
-              JSON.stringify({
-                app_name: controls.faviconAppName,
-                short_name: controls.faviconShortName,
-                theme_color: controls.faviconThemeColor,
-                background_color: controls.faviconBgColor,
-                upscale_mode: controls.upscaleMode,
-              })
+            const outItem = await runHybrid(
+              async () => {
+                const fd = new FormData();
+                fd.append("file", file);
+                fd.append(
+                  "options_json",
+                  JSON.stringify({
+                    app_name: controls.faviconAppName,
+                    short_name: controls.faviconShortName,
+                    theme_color: controls.faviconThemeColor,
+                    background_color: controls.faviconBgColor,
+                    upscale_mode: controls.upscaleMode,
+                  })
+                );
+                const res = await runWorkerForFiles(
+                  [i],
+                  "/api/v1/favicon/generate",
+                  fd,
+                  "formaknot_favicon_pack.zip",
+                  file.size
+                );
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: res.blob,
+                  outputFilename: res.filename,
+                  originalBytes: res.originalBytes,
+                  outputBytes: res.outputBytes,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: res.engineUsed,
+                };
+              },
+              async () => {
+                const zipBlob = await faviconPackInBrowser(file, {
+                  appName: controls.faviconAppName,
+                  shortName: controls.faviconShortName,
+                  themeColor: controls.faviconThemeColor,
+                  backgroundColor: controls.faviconBgColor,
+                });
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: zipBlob,
+                  outputFilename: "formaknot_favicon_pack.zip",
+                  originalBytes: file.size,
+                  outputBytes: zipBlob.size,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: "browser-canvas-favicon",
+                };
+              }
             );
-            const res = await runWorkerForFiles(
-              [i],
-              "/api/v1/favicon/generate",
-              fd,
-              "formaknot_favicon_pack.zip",
-              file.size
-            );
-            outList.push({
-              id: `${Date.now()}_${i}`,
-              originalFile: file,
-              outputBlob: res.blob,
-              outputFilename: res.filename,
-              originalBytes: res.originalBytes,
-              outputBytes: res.outputBytes,
-              savedPercent: 0,
-              targetReached: null,
-              engineUsed: res.engineUsed,
-            });
+            outList.push(outItem);
           } else if (tool.slug === "page-numbers-pdf") {
-            const fd = new FormData();
-            fd.append("file", file);
-            fd.append(
-              "options_json",
-              JSON.stringify({
-                position: controls.pageNumPosition,
-                template: controls.pageNumTemplate,
-                start_num: controls.pageNumStart,
-                font_size: controls.pageNumFontSize,
-                color_hex: controls.pageNumColorHex,
-                margin_pt: controls.pageNumMarginPt,
-              })
+            const outItem = await runHybrid(
+              async () => {
+                const fd = new FormData();
+                fd.append("file", file);
+                fd.append(
+                  "options_json",
+                  JSON.stringify({
+                    position: controls.pageNumPosition,
+                    template: controls.pageNumTemplate,
+                    start_num: controls.pageNumStart,
+                    font_size: controls.pageNumFontSize,
+                    color_hex: controls.pageNumColorHex,
+                    margin_pt: controls.pageNumMarginPt,
+                  })
+                );
+                const res = await runWorkerForFiles(
+                  [i],
+                  "/api/v1/pdf/page-numbers",
+                  fd,
+                  `${stem}_numbered.pdf`,
+                  file.size
+                );
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: res.blob,
+                  outputFilename: res.filename,
+                  originalBytes: res.originalBytes,
+                  outputBytes: res.outputBytes,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: res.engineUsed,
+                };
+              },
+              async () => {
+                const outBlob = await addPageNumbersInBrowser(file, {
+                  position: controls.pageNumPosition,
+                  template: controls.pageNumTemplate,
+                  startNum: controls.pageNumStart,
+                  fontSize: controls.pageNumFontSize,
+                  colorHex: controls.pageNumColorHex,
+                  marginPt: controls.pageNumMarginPt,
+                });
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: outBlob,
+                  outputFilename: `${stem}_numbered.pdf`,
+                  originalBytes: file.size,
+                  outputBytes: outBlob.size,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: "browser-pdf-lib",
+                };
+              }
             );
-            const res = await runWorkerForFiles(
-              [i],
-              "/api/v1/pdf/page-numbers",
-              fd,
-              `${stem}_numbered.pdf`,
-              file.size
-            );
-            outList.push({
-              id: `${Date.now()}_${i}`,
-              originalFile: file,
-              outputBlob: res.blob,
-              outputFilename: res.filename,
-              originalBytes: res.originalBytes,
-              outputBytes: res.outputBytes,
-              savedPercent: 0,
-              targetReached: null,
-              engineUsed: res.engineUsed,
-            });
+            outList.push(outItem);
           } else if (tool.slug === "pdf-layout") {
-            const fd = new FormData();
-            fd.append("file", file);
-            fd.append(
-              "options_json",
-              JSON.stringify({
-                crop_left_pt: controls.cropLeftPt,
-                crop_right_pt: controls.cropRightPt,
-                crop_top_pt: controls.cropTopPt,
-                crop_bottom_pt: controls.cropBottomPt,
-                nup: controls.layoutNup,
-                page_size: controls.pageSize === "Legal" ? "Letter" : controls.pageSize,
-              })
+            const outItem = await runHybrid(
+              async () => {
+                const fd = new FormData();
+                fd.append("file", file);
+                fd.append(
+                  "options_json",
+                  JSON.stringify({
+                    crop_left_pt: controls.cropLeftPt,
+                    crop_right_pt: controls.cropRightPt,
+                    crop_top_pt: controls.cropTopPt,
+                    crop_bottom_pt: controls.cropBottomPt,
+                    nup: controls.layoutNup,
+                    page_size: controls.pageSize === "Legal" ? "Letter" : controls.pageSize,
+                  })
+                );
+                const res = await runWorkerForFiles(
+                  [i],
+                  "/api/v1/pdf/layout",
+                  fd,
+                  `${stem}_layout.pdf`,
+                  file.size
+                );
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: res.blob,
+                  outputFilename: res.filename,
+                  originalBytes: res.originalBytes,
+                  outputBytes: res.outputBytes,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: res.engineUsed,
+                };
+              },
+              async () => {
+                const outBlob = await layoutPdfInBrowser(file, {
+                  cropLeftPt: controls.cropLeftPt,
+                  cropRightPt: controls.cropRightPt,
+                  cropTopPt: controls.cropTopPt,
+                  cropBottomPt: controls.cropBottomPt,
+                  nup: controls.layoutNup,
+                  pageSize: controls.pageSize === "Legal" ? "Letter" : controls.pageSize,
+                });
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: outBlob,
+                  outputFilename: `${stem}_layout.pdf`,
+                  originalBytes: file.size,
+                  outputBytes: outBlob.size,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: "browser-pdf-lib",
+                };
+              }
             );
-            const res = await runWorkerForFiles(
-              [i],
-              "/api/v1/pdf/layout",
-              fd,
-              `${stem}_layout.pdf`,
-              file.size
-            );
-            outList.push({
-              id: `${Date.now()}_${i}`,
-              originalFile: file,
-              outputBlob: res.blob,
-              outputFilename: res.filename,
-              originalBytes: res.originalBytes,
-              outputBytes: res.outputBytes,
-              savedPercent: 0,
-              targetReached: null,
-              engineUsed: res.engineUsed,
-            });
+            outList.push(outItem);
           } else if (tool.slug === "reposition-pdf") {
-            if (strictBrowserOnly) {
-              syncProgress([i], { percent: 40, stage: "processing" });
-              const outBlob = await repositionPdfInBrowser(file, {
-                offsetXPt: controls.repoOffsetXPt,
-                offsetYPt: controls.repoOffsetYPt,
-                scalePercent: controls.repoScalePercent,
-                rotateDeg: controls.repoRotateDeg,
-                targetPageSize: controls.repoTargetPageSize,
-                orientation: controls.repoOrientation,
-                align: controls.repoAlign,
-                mirrorEvenPages: controls.repoMirrorEvenPages,
-                pageRange: controls.pageRange,
-              });
-              syncProgress([i], { percent: 100, stage: "done" });
-              outList.push({
-                id: `${Date.now()}_${i}`,
-                originalFile: file,
-                outputBlob: outBlob,
-                outputFilename: `${stem}_repositioned.pdf`,
-                originalBytes: file.size,
-                outputBytes: outBlob.size,
-                savedPercent: 0,
-                targetReached: null,
-                engineUsed: "browser-pdf-lib",
-              });
-            } else {
-              const fd = new FormData();
-              fd.append("file", file);
-              fd.append(
-                "options_json",
-                JSON.stringify({
-                  offset_x_pt: controls.repoOffsetXPt,
-                  offset_y_pt: controls.repoOffsetYPt,
-                  scale_percent: controls.repoScalePercent,
-                  rotate_deg: controls.repoRotateDeg,
-                  target_page_size: controls.repoTargetPageSize,
+            const outItem = await runHybrid(
+              async () => {
+                const fd = new FormData();
+                fd.append("file", file);
+                fd.append(
+                  "options_json",
+                  JSON.stringify({
+                    offset_x_pt: controls.repoOffsetXPt,
+                    offset_y_pt: controls.repoOffsetYPt,
+                    scale_percent: controls.repoScalePercent,
+                    rotate_deg: controls.repoRotateDeg,
+                    target_page_size: controls.repoTargetPageSize,
+                    orientation: controls.repoOrientation,
+                    align: controls.repoAlign,
+                    mirror_even_pages: controls.repoMirrorEvenPages,
+                    page_range: controls.pageRange,
+                  })
+                );
+                const res = await runWorkerForFiles(
+                  [i],
+                  "/api/v1/pdf/reposition",
+                  fd,
+                  `${stem}_repositioned.pdf`,
+                  file.size
+                );
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: res.blob,
+                  outputFilename: res.filename,
+                  originalBytes: res.originalBytes,
+                  outputBytes: res.outputBytes,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: res.engineUsed,
+                };
+              },
+              async () => {
+                syncProgress([i], { percent: 40, stage: "processing" });
+                const outBlob = await repositionPdfInBrowser(file, {
+                  offsetXPt: controls.repoOffsetXPt,
+                  offsetYPt: controls.repoOffsetYPt,
+                  scalePercent: controls.repoScalePercent,
+                  rotateDeg: controls.repoRotateDeg,
+                  targetPageSize: controls.repoTargetPageSize,
                   orientation: controls.repoOrientation,
                   align: controls.repoAlign,
-                  mirror_even_pages: controls.repoMirrorEvenPages,
-                  page_range: controls.pageRange,
-                })
-              );
-              const res = await runWorkerForFiles(
-                [i],
-                "/api/v1/pdf/reposition",
-                fd,
-                `${stem}_repositioned.pdf`,
-                file.size
-              );
-              outList.push({
-                id: `${Date.now()}_${i}`,
-                originalFile: file,
-                outputBlob: res.blob,
-                outputFilename: res.filename,
-                originalBytes: res.originalBytes,
-                outputBytes: res.outputBytes,
-                savedPercent: 0,
-                targetReached: null,
-                engineUsed: res.engineUsed,
-              });
-            }
+                  mirrorEvenPages: controls.repoMirrorEvenPages,
+                  pageRange: controls.pageRange,
+                });
+                syncProgress([i], { percent: 100, stage: "done" });
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: outBlob,
+                  outputFilename: `${stem}_repositioned.pdf`,
+                  originalBytes: file.size,
+                  outputBytes: outBlob.size,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: "browser-pdf-lib",
+                };
+              }
+            );
+            outList.push(outItem);
           } else if (tool.slug === "pdf-form-filler") {
-            const fd = new FormData();
-            fd.append("file", file);
-            fd.append("values_json", JSON.stringify(formValues));
-            fd.append("flatten", String(flattenForm));
-            const res = await runWorkerForFiles(
-              [i],
-              "/api/v1/pdf/forms/fill",
-              fd,
-              `${stem}_filled.pdf`,
-              file.size
+            const outItem = await runHybrid(
+              async () => {
+                const fd = new FormData();
+                fd.append("file", file);
+                fd.append("values_json", JSON.stringify(formValues));
+                fd.append("flatten", String(flattenForm));
+                const res = await runWorkerForFiles(
+                  [i],
+                  "/api/v1/pdf/forms/fill",
+                  fd,
+                  `${stem}_filled.pdf`,
+                  file.size
+                );
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: res.blob,
+                  outputFilename: res.filename,
+                  originalBytes: res.originalBytes,
+                  outputBytes: res.outputBytes,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: res.engineUsed,
+                };
+              },
+              async () => {
+                const outBlob = await fillPdfFormsInBrowser(file, formValues, flattenForm);
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: outBlob,
+                  outputFilename: `${stem}_filled.pdf`,
+                  originalBytes: file.size,
+                  outputBytes: outBlob.size,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: "browser-pdf-lib",
+                };
+              }
             );
-            outList.push({
-              id: `${Date.now()}_${i}`,
-              originalFile: file,
-              outputBlob: res.blob,
-              outputFilename: res.filename,
-              originalBytes: res.originalBytes,
-              outputBytes: res.outputBytes,
-              savedPercent: 0,
-              targetReached: null,
-              engineUsed: res.engineUsed,
-            });
+            outList.push(outItem);
           } else if (tool.slug === "upscale-pdf") {
-            const fd = new FormData();
-            fd.append("file", file);
-            fd.append(
-              "options_json",
-              JSON.stringify({
-                scale_factor: Math.max(1.25, controls.upscaleFactor),
-                upscale_mode: controls.upscaleMode,
-                target_dpi: Math.max(150, controls.dpi),
-                enhance_contrast: controls.upscaleContrast,
-                sharpen_amount: controls.sharpenAmount,
-              })
+            const outItem = await runHybrid(
+              async () => {
+                const fd = new FormData();
+                fd.append("file", file);
+                fd.append(
+                  "options_json",
+                  JSON.stringify({
+                    scale_factor: Math.max(1.25, controls.upscaleFactor),
+                    upscale_mode: controls.upscaleMode,
+                    target_dpi: Math.max(150, controls.dpi),
+                    enhance_contrast: controls.upscaleContrast,
+                    sharpen_amount: controls.sharpenAmount,
+                  })
+                );
+                const res = await runWorkerForFiles(
+                  [i],
+                  "/api/v1/pdf/upscale",
+                  fd,
+                  `${stem}_upscaled.pdf`,
+                  file.size
+                );
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: res.blob,
+                  outputFilename: res.filename,
+                  originalBytes: res.originalBytes,
+                  outputBytes: res.outputBytes,
+                  savedPercent: res.savedPercent,
+                  targetReached: null,
+                  engineUsed: res.engineUsed,
+                };
+              },
+              async () => {
+                const outBlob = await upscalePdfInBrowser(
+                  file,
+                  {
+                    targetDpi: Math.max(150, controls.dpi),
+                    scaleFactor: Math.max(1.25, controls.upscaleFactor),
+                    enhanceContrast: controls.upscaleContrast,
+                  },
+                  (pct) => syncProgress([i], { percent: pct, stage: "processing" })
+                );
+                return {
+                  id: `${Date.now()}_${i}`,
+                  originalFile: file,
+                  outputBlob: outBlob,
+                  outputFilename: `${stem}_upscaled.pdf`,
+                  originalBytes: file.size,
+                  outputBytes: outBlob.size,
+                  savedPercent: 0,
+                  targetReached: null,
+                  engineUsed: "browser-pdfjs-upscaler",
+                };
+              }
             );
-            const res = await runWorkerForFiles(
-              [i],
-              "/api/v1/pdf/upscale",
-              fd,
-              `${stem}_upscaled.pdf`,
-              file.size
-            );
-            outList.push({
-              id: `${Date.now()}_${i}`,
-              originalFile: file,
-              outputBlob: res.blob,
-              outputFilename: res.filename,
-              originalBytes: res.originalBytes,
-              outputBytes: res.outputBytes,
-              savedPercent: res.savedPercent,
-              targetReached: null,
-              engineUsed: res.engineUsed,
-            });
+            outList.push(outItem);
           } else if (tool.slug === "universal-upscaler") {
             const ext = file.name.includes(".") ? `.${file.name.split(".").pop()!.toLowerCase()}` : "";
             const effectiveScale = Math.max(1.5, controls.upscaleFactor);
 
             if (ext === ".pdf") {
-              if (strictBrowserOnly) {
-                throw new Error(
-                  locale === "id"
-                    ? "Upscaling PDF membutuhkan worker lokal. Matikan Mode Khusus Browser."
-                    : "PDF HD Upscaler requires the local worker. Disable Browser-Only Mode."
-                );
-              }
-              const fd = new FormData();
-              fd.append("file", file);
-              fd.append(
-                "options_json",
-                JSON.stringify({
-                  scale_factor: effectiveScale,
-                  upscale_mode: controls.upscaleMode,
-                  target_dpi: Math.max(150, controls.dpi),
-                  enhance_contrast: controls.upscaleContrast,
-                  sharpen_amount: controls.sharpenAmount,
-                })
+              const outItem = await runHybrid(
+                async () => {
+                  const fd = new FormData();
+                  fd.append("file", file);
+                  fd.append(
+                    "options_json",
+                    JSON.stringify({
+                      scale_factor: effectiveScale,
+                      upscale_mode: controls.upscaleMode,
+                      target_dpi: Math.max(150, controls.dpi),
+                      enhance_contrast: controls.upscaleContrast,
+                      sharpen_amount: controls.sharpenAmount,
+                    })
+                  );
+                  const res = await runWorkerForFiles(
+                    [i],
+                    "/api/v1/pdf/upscale",
+                    fd,
+                    `${stem}_hd.pdf`,
+                    file.size
+                  );
+                  return {
+                    id: `${Date.now()}_${i}`,
+                    originalFile: file,
+                    outputBlob: res.blob,
+                    outputFilename: res.filename,
+                    originalBytes: res.originalBytes,
+                    outputBytes: res.outputBytes,
+                    savedPercent: res.savedPercent,
+                    targetReached: null,
+                    engineUsed: res.engineUsed,
+                  };
+                },
+                async () => {
+                  const outBlob = await upscalePdfInBrowser(
+                    file,
+                    {
+                      targetDpi: Math.max(150, controls.dpi),
+                      scaleFactor: effectiveScale,
+                      enhanceContrast: controls.upscaleContrast,
+                    },
+                    (pct) => syncProgress([i], { percent: pct, stage: "processing" })
+                  );
+                  return {
+                    id: `${Date.now()}_${i}`,
+                    originalFile: file,
+                    outputBlob: outBlob,
+                    outputFilename: `${stem}_hd.pdf`,
+                    originalBytes: file.size,
+                    outputBytes: outBlob.size,
+                    savedPercent: 0,
+                    targetReached: null,
+                    engineUsed: "browser-pdfjs-upscaler",
+                  };
+                }
               );
-              const res = await runWorkerForFiles([i], "/api/v1/pdf/upscale", fd, `${stem}_hd.pdf`, file.size);
-              outList.push({
-                id: `${Date.now()}_${i}`,
-                originalFile: file,
-                outputBlob: res.blob,
-                outputFilename: res.filename,
-                originalBytes: res.originalBytes,
-                outputBytes: res.outputBytes,
-                savedPercent: res.savedPercent,
-                targetReached: null,
-                engineUsed: res.engineUsed,
-              });
+              outList.push(outItem);
             } else if ([".zip", ".tar", ".tgz", ".gz"].includes(ext)) {
-              if (strictBrowserOnly) {
-                throw new Error(
-                  locale === "id"
-                    ? "Upscaling arsip ZIP/TAR membutuhkan worker lokal."
-                    : "ZIP/TAR Archive upscaling requires the local worker."
-                );
-              }
-              const fd = new FormData();
-              fd.append("file", file);
-              fd.append(
-                "options_json",
-                JSON.stringify({
-                  image_quality: Math.max(88, controls.quality),
-                  convert_images_to: "png",
-                  pdf_mode: "upscale",
-                  strip_metadata: controls.stripMetadata,
-                  upscale_factor: effectiveScale,
-                  upscale_mode: controls.upscaleMode,
-                })
+              const outItem = await runHybrid(
+                async () => {
+                  const fd = new FormData();
+                  fd.append("file", file);
+                  fd.append(
+                    "options_json",
+                    JSON.stringify({
+                      image_quality: Math.max(88, controls.quality),
+                      convert_images_to: "png",
+                      pdf_mode: "upscale",
+                      strip_metadata: controls.stripMetadata,
+                      upscale_factor: effectiveScale,
+                      upscale_mode: controls.upscaleMode,
+                    })
+                  );
+                  const res = await runWorkerForFiles(
+                    [i],
+                    "/api/v1/archive/optimize",
+                    fd,
+                    `${stem}_upscaled.zip`,
+                    file.size
+                  );
+                  return {
+                    id: `${Date.now()}_${i}`,
+                    originalFile: file,
+                    outputBlob: res.blob,
+                    outputFilename: res.filename,
+                    originalBytes: res.originalBytes,
+                    outputBytes: res.outputBytes,
+                    savedPercent: res.savedPercent,
+                    targetReached: null,
+                    engineUsed: res.engineUsed,
+                  };
+                },
+                async () => {
+                  const zipBlob = await optimizeZipInBrowser(
+                    file,
+                    {
+                      imageQuality: Math.max(88, controls.quality),
+                      convertImagesTo: "png",
+                      upscaleFactor: effectiveScale,
+                      upscaleMode: controls.upscaleMode,
+                    },
+                    (pct) => syncProgress([i], { percent: pct, stage: "processing" })
+                  );
+                  return {
+                    id: `${Date.now()}_${i}`,
+                    originalFile: file,
+                    outputBlob: zipBlob,
+                    outputFilename: `${stem}_upscaled.zip`,
+                    originalBytes: file.size,
+                    outputBytes: zipBlob.size,
+                    savedPercent: 0,
+                    targetReached: null,
+                    engineUsed: "browser-jszip-upscaler",
+                  };
+                }
               );
-              const res = await runWorkerForFiles(
-                [i],
-                "/api/v1/archive/optimize",
-                fd,
-                `${stem}_upscaled.zip`,
-                file.size
-              );
-              outList.push({
-                id: `${Date.now()}_${i}`,
-                originalFile: file,
-                outputBlob: res.blob,
-                outputFilename: res.filename,
-                originalBytes: res.originalBytes,
-                outputBytes: res.outputBytes,
-                savedPercent: res.savedPercent,
-                targetReached: null,
-                engineUsed: res.engineUsed,
-              });
+              outList.push(outItem);
             } else if ([".mp4", ".mov", ".mkv", ".webm", ".avi"].includes(ext)) {
               const outFmt = ext === ".webm" ? "webm" : "mp4";
               const vidOpts = {
@@ -1477,52 +2014,56 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
                 audio_sample_rate: controls.audioSampleRate,
                 audio_enhance: controls.audioEnhance,
               };
-              if (strictBrowserOnly) {
-                setMediaProgress({ job_id: "wasm", status: "running", progress: 5, eta_sec: null });
-                const res = await processMediaInBrowser(
-                  file,
-                  {
-                    outputFormat: outFmt,
-                    crf: Math.min(20, controls.crf),
-                    resolution: controls.resolution,
-                    upscaleFactor: effectiveScale,
-                    upscaleSharpen: controls.upscaleSharpen,
-                  },
-                  (pct) => {
-                    setMediaProgress({ job_id: "wasm", status: "running", progress: pct, eta_sec: null });
-                    syncProgress([i], { percent: pct, stage: "processing" });
-                  }
-                );
-                outList.push({
-                  id: `${Date.now()}_${i}`,
-                  originalFile: file,
-                  outputBlob: res.blob,
-                  outputFilename: `${stem}_upscaled.${outFmt}`,
-                  originalBytes: file.size,
-                  outputBytes: res.blob.size,
-                  savedPercent: 0,
-                  targetReached: null,
-                  engineUsed: res.engineUsed,
-                });
-              } else {
-                const res = await runWorkerMediaJobWithSse(
-                  file,
-                  vidOpts,
-                  `${stem}_upscaled.${outFmt}`,
-                  (pct) => syncProgress([i], { percent: pct, stage: "processing" })
-                );
-                outList.push({
-                  id: `${Date.now()}_${i}`,
-                  originalFile: file,
-                  outputBlob: res.blob,
-                  outputFilename: res.filename,
-                  originalBytes: res.originalBytes,
-                  outputBytes: res.outputBytes,
-                  savedPercent: res.savedPercent,
-                  targetReached: res.targetReached,
-                  engineUsed: res.engineUsed,
-                });
-              }
+              const outItem = await runHybrid(
+                async () => {
+                  const res = await runWorkerMediaJobWithSse(
+                    file,
+                    vidOpts,
+                    `${stem}_upscaled.${outFmt}`,
+                    (pct) => syncProgress([i], { percent: pct, stage: "processing" })
+                  );
+                  return {
+                    id: `${Date.now()}_${i}`,
+                    originalFile: file,
+                    outputBlob: res.blob,
+                    outputFilename: res.filename,
+                    originalBytes: res.originalBytes,
+                    outputBytes: res.outputBytes,
+                    savedPercent: res.savedPercent,
+                    targetReached: res.targetReached,
+                    engineUsed: res.engineUsed,
+                  };
+                },
+                async () => {
+                  setMediaProgress({ job_id: "wasm", status: "running", progress: 5, eta_sec: null });
+                  const res = await processMediaInBrowser(
+                    file,
+                    {
+                      outputFormat: outFmt,
+                      crf: Math.min(20, controls.crf),
+                      resolution: controls.resolution,
+                      upscaleFactor: effectiveScale,
+                      upscaleSharpen: controls.upscaleSharpen,
+                    },
+                    (pct) => {
+                      setMediaProgress({ job_id: "wasm", status: "running", progress: pct, eta_sec: null });
+                      syncProgress([i], { percent: pct, stage: "processing" });
+                    }
+                  );
+                  return {
+                    id: `${Date.now()}_${i}`,
+                    originalFile: file,
+                    outputBlob: res.blob,
+                    outputFilename: `${stem}_upscaled.${outFmt}`,
+                    originalBytes: file.size,
+                    outputBytes: res.blob.size,
+                    savedPercent: 0,
+                    targetReached: null,
+                    engineUsed: res.engineUsed,
+                  };
+                }
+              );
+              outList.push(outItem);
             } else if ([".mp3", ".wav", ".m4a", ".ogg", ".flac", ".opus"].includes(ext)) {
               const outFmt = ext === ".wav" ? "wav" : "flac";
               const audOpts = {
@@ -1532,115 +2073,122 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
                 audio_sample_rate: controls.audioSampleRate || 48000,
                 audio_enhance: controls.audioEnhance,
               };
-              if (strictBrowserOnly) {
-                setMediaProgress({ job_id: "wasm", status: "running", progress: 5, eta_sec: null });
-                const res = await processMediaInBrowser(
-                  file,
-                  {
-                    outputFormat: outFmt,
-                    audioBitrateKbps: 320,
-                    audioSampleRate: controls.audioSampleRate || 48000,
-                    audioEnhance: controls.audioEnhance,
-                  },
-                  (pct) => {
-                    setMediaProgress({ job_id: "wasm", status: "running", progress: pct, eta_sec: null });
-                    syncProgress([i], { percent: pct, stage: "processing" });
-                  }
-                );
-                outList.push({
-                  id: `${Date.now()}_${i}`,
-                  originalFile: file,
-                  outputBlob: res.blob,
-                  outputFilename: `${stem}_hires.${outFmt}`,
-                  originalBytes: file.size,
-                  outputBytes: res.blob.size,
-                  savedPercent: 0,
-                  targetReached: null,
-                  engineUsed: res.engineUsed,
-                });
-              } else {
-                const res = await runWorkerMediaJobWithSse(
-                  file,
-                  audOpts,
-                  `${stem}_hires.${outFmt}`,
-                  (pct) => syncProgress([i], { percent: pct, stage: "processing" })
-                );
-                outList.push({
-                  id: `${Date.now()}_${i}`,
-                  originalFile: file,
-                  outputBlob: res.blob,
-                  outputFilename: res.filename,
-                  originalBytes: res.originalBytes,
-                  outputBytes: res.outputBytes,
-                  savedPercent: res.savedPercent,
-                  targetReached: res.targetReached,
-                  engineUsed: res.engineUsed,
-                });
-              }
+              const outItem = await runHybrid(
+                async () => {
+                  const res = await runWorkerMediaJobWithSse(
+                    file,
+                    audOpts,
+                    `${stem}_hires.${outFmt}`,
+                    (pct) => syncProgress([i], { percent: pct, stage: "processing" })
+                  );
+                  return {
+                    id: `${Date.now()}_${i}`,
+                    originalFile: file,
+                    outputBlob: res.blob,
+                    outputFilename: res.filename,
+                    originalBytes: res.originalBytes,
+                    outputBytes: res.outputBytes,
+                    savedPercent: res.savedPercent,
+                    targetReached: res.targetReached,
+                    engineUsed: res.engineUsed,
+                  };
+                },
+                async () => {
+                  setMediaProgress({ job_id: "wasm", status: "running", progress: 5, eta_sec: null });
+                  const res = await processMediaInBrowser(
+                    file,
+                    {
+                      outputFormat: outFmt,
+                      audioBitrateKbps: 320,
+                      audioSampleRate: controls.audioSampleRate || 48000,
+                      audioEnhance: controls.audioEnhance,
+                    },
+                    (pct) => {
+                      setMediaProgress({ job_id: "wasm", status: "running", progress: pct, eta_sec: null });
+                      syncProgress([i], { percent: pct, stage: "processing" });
+                    }
+                  );
+                  return {
+                    id: `${Date.now()}_${i}`,
+                    originalFile: file,
+                    outputBlob: res.blob,
+                    outputFilename: `${stem}_hires.${outFmt}`,
+                    originalBytes: file.size,
+                    outputBytes: res.blob.size,
+                    savedPercent: 0,
+                    targetReached: null,
+                    engineUsed: res.engineUsed,
+                  };
+                }
+              );
+              outList.push(outItem);
             } else {
-              // Image formats (Browser Canvas in Strict mode OR OpenCV/Pillow Upscaler on worker)
               const targetImgFmt =
                 controls.outputImageFormat === "jpg" || controls.outputImageFormat === "webp"
                   ? controls.outputImageFormat
                   : "png";
-              if (strictBrowserOnly && ["png", "jpg", "webp", "avif"].includes(targetImgFmt)) {
-                const res = await processImageInBrowser(
-                  file,
-                  {
-                    outputFormat: targetImgFmt as "png" | "jpg" | "webp" | "avif",
-                    mode: "custom",
-                    quality: 94,
-                    upscaleFactor: effectiveScale,
-                    upscaleMode: controls.upscaleMode,
-                    sharpenAmount: controls.sharpenAmount,
-                  },
-                  (pct) => syncProgress([i], { percent: pct, stage: "processing" })
-                );
-                outList.push({
-                  id: `${Date.now()}_${i}`,
-                  originalFile: file,
-                  outputBlob: res.blob,
-                  outputFilename: `${stem}_${effectiveScale}x.${targetImgFmt}`,
-                  originalBytes: res.originalBytes,
-                  outputBytes: res.outputBytes,
-                  savedPercent: res.savedPercent,
-                  targetReached: null,
-                  engineUsed: res.engineUsed,
-                });
-              } else {
-                const fd = new FormData();
-                fd.append("file", file);
-                fd.append(
-                  "options_json",
-                  JSON.stringify({
-                    output_format: targetImgFmt,
-                    mode: "custom",
-                    quality: 94,
-                    strip_exif: controls.stripMetadata,
-                    upscale_factor: effectiveScale,
-                    upscale_mode: controls.upscaleMode,
-                    sharpen_amount: controls.sharpenAmount,
-                  })
-                );
-                const res = await runWorkerForFiles(
-                  [i],
-                  "/api/v1/image/process",
-                  fd,
-                  `${stem}_${effectiveScale}x.${targetImgFmt}`,
-                  file.size
-                );
-                outList.push({
-                  id: `${Date.now()}_${i}`,
-                  originalFile: file,
-                  outputBlob: res.blob,
-                  outputFilename: res.filename,
-                  originalBytes: res.originalBytes,
-                  outputBytes: res.outputBytes,
-                  savedPercent: res.savedPercent,
-                  targetReached: null,
-                  engineUsed: res.engineUsed,
-                });
-              }
+              const outItem = await runHybrid(
+                async () => {
+                  const fd = new FormData();
+                  fd.append("file", file);
+                  fd.append(
+                    "options_json",
+                    JSON.stringify({
+                      output_format: targetImgFmt,
+                      mode: "custom",
+                      quality: 94,
+                      strip_exif: controls.stripMetadata,
+                      upscale_factor: effectiveScale,
+                      upscale_mode: controls.upscaleMode,
+                      sharpen_amount: controls.sharpenAmount,
+                    })
+                  );
+                  const res = await runWorkerForFiles(
+                    [i],
+                    "/api/v1/image/process",
+                    fd,
+                    `${stem}_${effectiveScale}x.${targetImgFmt}`,
+                    file.size
+                  );
+                  return {
+                    id: `${Date.now()}_${i}`,
+                    originalFile: file,
+                    outputBlob: res.blob,
+                    outputFilename: res.filename,
+                    originalBytes: res.originalBytes,
+                    outputBytes: res.outputBytes,
+                    savedPercent: res.savedPercent,
+                    targetReached: null,
+                    engineUsed: res.engineUsed,
+                  };
+                },
+                async () => {
+                  const res = await processImageInBrowser(
+                    file,
+                    {
+                      outputFormat: targetImgFmt as "png" | "jpg" | "webp" | "avif",
+                      mode: "custom",
+                      quality: 94,
+                      upscaleFactor: effectiveScale,
+                      upscaleMode: controls.upscaleMode,
+                      sharpenAmount: controls.sharpenAmount,
+                    },
+                    (pct) => syncProgress([i], { percent: pct, stage: "processing" })
+                  );
+                  return {
+                    id: `${Date.now()}_${i}`,
+                    originalFile: file,
+                    outputBlob: res.blob,
+                    outputFilename: `${stem}_${effectiveScale}x.${targetImgFmt}`,
+                    originalBytes: res.originalBytes,
+                    outputBytes: res.outputBytes,
+                    savedPercent: res.savedPercent,
+                    targetReached: null,
+                    engineUsed: res.engineUsed,
+                  };
+                }
+              );
+              outList.push(outItem);
             }
           }
           syncProgress([i], { percent: 100, stage: "done" });
@@ -1773,7 +2321,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
                     : "Share Config URL"}
               </button>
             )}
-            {tool.executionMode !== "browser" && (
+            {tool.executionMode !== "browser" && workerAvailable && (
               <button
                 type="button"
                 onClick={handlePurgeWorker}
@@ -1799,11 +2347,30 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
           >
             <span>
               {locale === "id"
-                ? "Mode Khusus Browser aktif. Tool ini membutuhkan worker lokal untuk memproses file berat."
-                : "Browser-Only Mode is active. This tool requires the local worker engine."}
+                ? "Mode Khusus Browser sedang aktif. Matikan sebentar sakelar Mode Khusus Browser di menu atas, atau pilih alat Lokal/Hybrid lain."
+                : "Browser-Only Mode is active. Turn off Browser-Only Mode in the top bar or browse Browser/Hybrid tools."}
             </span>
             <Link href="/" className="font-semibold underline">
-              {locale === "id" ? "Kembali ke tool lokal" : "Browse local tools"}
+              {locale === "id" ? "Lihat alat lokal" : "Browse local tools"}
+            </Link>
+          </div>
+        )}
+
+        {workerMissingForServerTool && (
+          <div
+            role="alert"
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+          >
+            <span>
+              {locale === "id"
+                ? "Alat khusus ini memerlukan sambungan ke Worker (PC / Docker / Desktop) karena memproses format Office atau enkripsi AES-256. Hubungkan Worker lewat Wi-Fi di halaman Privasi, atau gunakan 32 alat Lokal/Hybrid lain yang berjalan langsung di perangkat Anda."
+                : "This specialized tool requires a connected Worker (PC / Docker / Desktop) for Office documents or AES-256 encryption. Pair a Worker in Privacy settings, or use the 32 Browser/Hybrid tools that run directly on your device."}
+            </span>
+            <Link
+              href="/privacy"
+              className="inline-flex min-h-[36px] shrink-0 items-center rounded-lg bg-amber-600 px-3 text-xs font-bold text-white hover:bg-amber-700"
+            >
+              {locale === "id" ? "Hubungkan Worker →" : "Connect Worker →"}
             </Link>
           </div>
         )}
@@ -3342,7 +3909,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
                 )}
 
                 <div className="grid grid-cols-2 gap-3">
-                  {strictBrowserOnly ? (
+                  {preferLocalEngine ? (
                     <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                       Edge Tolerance ({controls.bgRemoveTolerance})
                       <input
@@ -3416,7 +3983,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
                         className="mt-2 w-full accent-blue-600"
                       />
                     </label>
-                    {!strictBrowserOnly && (
+                    {!preferLocalEngine && (
                       <label className="mt-4 flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
                         <input
                           type="checkbox"
@@ -3485,7 +4052,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
 
             <button
               type="button"
-              disabled={files.length === 0 || processing || blockedByPrivacy}
+              disabled={files.length === 0 || processing || blockedByPrivacy || workerMissingForServerTool}
               onClick={handleRun}
               className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white transition-colors duration-200 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -3539,37 +4106,40 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
                 strictBrowserOnly={strictBrowserOnly}
                 onResolveBaseCutout={
                   tool.slug === "remove-background"
-                    ? async (sourceFile) => {
-                        if (strictBrowserOnly) {
-                          const r = await removeBackgroundInBrowser(sourceFile, {
-                            bgMode: "transparent",
-                            bgColorHex: "#FFFFFF",
-                            featherPx: controls.bgRemoveFeatherPx,
-                            tolerance: controls.bgRemoveTolerance,
-                            outputFormat: "png",
-                          });
-                          return r.blob;
-                        }
-                        const fd = new FormData();
-                        fd.append("file", sourceFile);
-                        fd.append(
-                          "options_json",
-                          JSON.stringify({
-                            model: controls.bgRemoveModel,
-                            alpha_matting: controls.bgRemoveAlphaMatting,
-                            feather_px: controls.bgRemoveFeatherPx,
-                            bg_mode: "transparent",
-                            output_format: "png",
-                          })
-                        );
-                        const r = await postWorkerForm(
-                          "/api/v1/image/remove-bg",
-                          fd,
-                          "base_cutout.png",
-                          sourceFile.size
-                        );
-                        return r.blob;
-                      }
+                    ? async (sourceFile) =>
+                        runHybrid(
+                          async () => {
+                            const fd = new FormData();
+                            fd.append("file", sourceFile);
+                            fd.append(
+                              "options_json",
+                              JSON.stringify({
+                                model: controls.bgRemoveModel,
+                                alpha_matting: controls.bgRemoveAlphaMatting,
+                                feather_px: controls.bgRemoveFeatherPx,
+                                bg_mode: "transparent",
+                                output_format: "png",
+                              })
+                            );
+                            const r = await postWorkerForm(
+                              "/api/v1/image/remove-bg",
+                              fd,
+                              "base_cutout.png",
+                              sourceFile.size
+                            );
+                            return r.blob;
+                          },
+                          async () => {
+                            const r = await removeBackgroundInBrowser(sourceFile, {
+                              bgMode: "transparent",
+                              bgColorHex: "#FFFFFF",
+                              featherPx: controls.bgRemoveFeatherPx,
+                              tolerance: controls.bgRemoveTolerance,
+                              outputFormat: "png",
+                            });
+                            return r.blob;
+                          }
+                        )
                     : undefined
                 }
                 onUpdateResult={(itemId, nextBlob, engineTag, alphaSnapshot) => {

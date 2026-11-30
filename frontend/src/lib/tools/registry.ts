@@ -140,7 +140,7 @@ export const TOOLS_REGISTRY: ToolDefinition[] = [
   {
     slug: "compress-pdf",
     category: "compress",
-    executionMode: "server",
+    executionMode: "hybrid",
     iconName: "Minimize2",
     acceptedExtensions: [".pdf"],
     acceptAttr: ".pdf,application/pdf",
@@ -157,7 +157,7 @@ export const TOOLS_REGISTRY: ToolDefinition[] = [
   {
     slug: "target-size-pdf",
     category: "compress",
-    executionMode: "server",
+    executionMode: "hybrid",
     iconName: "Gauge",
     acceptedExtensions: [".pdf"],
     acceptAttr: ".pdf,application/pdf",
@@ -225,7 +225,7 @@ export const TOOLS_REGISTRY: ToolDefinition[] = [
   {
     slug: "archive-optimizer",
     category: "compress",
-    executionMode: "server",
+    executionMode: "hybrid",
     iconName: "Archive",
     acceptedExtensions: [".zip", ".tar", ".tgz", ".gz", ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".docx"],
     acceptAttr: ".zip,.tar,.tgz,.gz,.pdf,image/*,.docx",
@@ -313,7 +313,7 @@ export const TOOLS_REGISTRY: ToolDefinition[] = [
   {
     slug: "page-numbers-pdf",
     category: "organize-edit",
-    executionMode: "server",
+    executionMode: "hybrid",
     iconName: "Hash",
     acceptedExtensions: [".pdf"],
     acceptAttr: ".pdf,application/pdf",
@@ -330,7 +330,7 @@ export const TOOLS_REGISTRY: ToolDefinition[] = [
   {
     slug: "pdf-layout",
     category: "organize-edit",
-    executionMode: "server",
+    executionMode: "hybrid",
     iconName: "Columns2",
     acceptedExtensions: [".pdf"],
     acceptAttr: ".pdf,application/pdf",
@@ -367,7 +367,7 @@ export const TOOLS_REGISTRY: ToolDefinition[] = [
   {
     slug: "pdf-form-filler",
     category: "organize-edit",
-    executionMode: "server",
+    executionMode: "hybrid",
     iconName: "ClipboardCheck",
     acceptedExtensions: [".pdf"],
     acceptAttr: ".pdf,application/pdf",
@@ -384,7 +384,7 @@ export const TOOLS_REGISTRY: ToolDefinition[] = [
   {
     slug: "upscale-pdf",
     category: "organize-edit",
-    executionMode: "server",
+    executionMode: "hybrid",
     iconName: "ZoomIn",
     acceptedExtensions: [".pdf"],
     acceptAttr: ".pdf,application/pdf",
@@ -474,7 +474,7 @@ export const TOOLS_REGISTRY: ToolDefinition[] = [
   {
     slug: "markdown-to-pdf",
     category: "to-pdf",
-    executionMode: "server",
+    executionMode: "hybrid",
     iconName: "FileCode2",
     acceptedExtensions: [".md", ".html", ".htm", ".txt"],
     acceptAttr: ".md,.html,.htm,.txt",
@@ -578,7 +578,7 @@ export const TOOLS_REGISTRY: ToolDefinition[] = [
   {
     slug: "pdf-to-text",
     category: "from-pdf",
-    executionMode: "server",
+    executionMode: "hybrid",
     iconName: "AlignLeft",
     acceptedExtensions: [".pdf"],
     acceptAttr: ".pdf,application/pdf",
@@ -595,7 +595,7 @@ export const TOOLS_REGISTRY: ToolDefinition[] = [
   {
     slug: "ebook-converter",
     category: "from-pdf",
-    executionMode: "server",
+    executionMode: "hybrid",
     iconName: "BookOpen",
     acceptedExtensions: [".epub", ".pdf", ".md", ".html", ".htm", ".docx", ".txt"],
     acceptAttr: ".epub,.pdf,.md,.html,.htm,.docx,.txt",
@@ -695,7 +695,7 @@ export const TOOLS_REGISTRY: ToolDefinition[] = [
   {
     slug: "favicon-generator",
     category: "media-image",
-    executionMode: "server",
+    executionMode: "hybrid",
     iconName: "Globe",
     acceptedExtensions: [".png", ".jpg", ".jpeg", ".webp", ".ico", ".bmp"],
     acceptAttr: "image/*",
@@ -852,7 +852,7 @@ export const TOOLS_REGISTRY: ToolDefinition[] = [
   {
     slug: "compare-pdf",
     category: "security-ocr",
-    executionMode: "server",
+    executionMode: "hybrid",
     iconName: "FileDiff",
     acceptedExtensions: [".pdf"],
     acceptAttr: ".pdf,application/pdf",

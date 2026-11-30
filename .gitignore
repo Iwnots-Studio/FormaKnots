@@ -22,6 +22,8 @@ frontend/.open-next/
 frontend/.wrangler/
 frontend/playwright-report/
 frontend/test-results/
+frontend/AGENTS.md
+*.tsbuildinfo
 dist/
 build/
 backend/dist_sidecar/
