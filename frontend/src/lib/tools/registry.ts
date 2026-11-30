@@ -7,7 +7,8 @@ export type ToolCategory =
   | "from-pdf"
   | "media-image"
   | "video-audio"
-  | "security-ocr";
+  | "security-ocr"
+  | "print";
 
 export type ExecutionMode = "browser" | "server" | "hybrid";
 
@@ -94,6 +95,15 @@ export const CATEGORY_META: Record<
     badgeClass: "bg-surface-2 text-fg-muted border-line",
     iconColor: "text-teal-600 dark:text-teal-400",
   },
+  print: {
+    label: { en: "Print Production", id: "Produksi Cetak" },
+    subtitle: {
+      en: "Imposition, step & repeat, booklets with creep, crop/registration marks, bleed, fold & crease marks, poster tiling.",
+      id: "Imposisi, step & repeat, booklet + creep, tanda potong/registrasi, bleed, tanda lipat & crease, pecah poster.",
+    },
+    badgeClass: "bg-surface-2 text-fg-muted border-line",
+    iconColor: "text-sky-600 dark:text-sky-400",
+  },
 };
 
 export const CATEGORY_ORDER: ToolCategory[] = [
@@ -104,6 +114,7 @@ export const CATEGORY_ORDER: ToolCategory[] = [
   "media-image",
   "video-audio",
   "security-ocr",
+  "print",
 ];
 
 export const POPULAR_TOOL_SLUGS: string[] = [
@@ -857,6 +868,116 @@ export const TOOLS_REGISTRY: ToolDefinition[] = [
       id: "Soroti perbedaan piksel per halaman dan diff teks baris-demi-baris antara dua revisi PDF.",
     },
     relatedSlugs: ["organize-pdf", "ocr-extract", "metadata-stripper"],
+  },
+
+  // 8. Print Production (6), all open the Print Studio
+  {
+    slug: "imposition-pdf",
+    category: "print",
+    executionMode: "browser",
+    iconName: "LayoutGrid",
+    acceptedExtensions: [".pdf"],
+    acceptAttr: ".pdf,application/pdf",
+    multiple: true,
+    supportsTargetSize: false,
+    supportsCustomControls: true,
+    routeOverride: "/print?mode=nup",
+    title: { en: "Auto Layout / N-up Imposition", id: "Imposisi Otomatis / N-up" },
+    shortDesc: {
+      en: "Fit pages onto any sheet: rows × cols or auto-fit, gutters, auto-rotate, Z/N/RTL order, duplex backs.",
+      id: "Atur halaman di lembar apa pun: baris × kolom atau auto-fit, jarak, putar otomatis, urutan Z/N/RTL, duplex.",
+    },
+    relatedSlugs: ["step-repeat-pdf", "booklet-pdf", "crop-marks-bleed-pdf"],
+  },
+  {
+    slug: "step-repeat-pdf",
+    category: "print",
+    executionMode: "browser",
+    iconName: "Copy",
+    acceptedExtensions: [".pdf"],
+    acceptAttr: ".pdf,application/pdf",
+    multiple: true,
+    supportsTargetSize: false,
+    supportsCustomControls: true,
+    routeOverride: "/print?mode=step",
+    title: { en: "Step & Repeat (Gang-up)", id: "Step & Repeat (Gang-up)" },
+    shortDesc: {
+      en: "Fill a sheet with copies of a card, label or sticker, with bleed, cut marks and work-and-turn backs.",
+      id: "Isi lembar dengan salinan kartu, label atau stiker, lengkap dengan bleed, tanda potong dan sisi belakang.",
+    },
+    relatedSlugs: ["imposition-pdf", "crop-marks-bleed-pdf", "poster-tile-pdf"],
+  },
+  {
+    slug: "booklet-pdf",
+    category: "print",
+    executionMode: "browser",
+    iconName: "BookOpen",
+    acceptedExtensions: [".pdf"],
+    acceptAttr: ".pdf,application/pdf",
+    multiple: true,
+    supportsTargetSize: false,
+    supportsCustomControls: true,
+    routeOverride: "/print?mode=booklet",
+    title: { en: "Booklet / Saddle-Stitch Imposition", id: "Imposisi Booklet / Jilid Staples" },
+    shortDesc: {
+      en: "Reorder pages for folded, stapled booklets with creep compensation, RTL binding and signatures.",
+      id: "Susun halaman untuk booklet lipat-staples dengan kompensasi creep, jilid kanan (RTL) dan signature.",
+    },
+    relatedSlugs: ["imposition-pdf", "fold-crease-pdf", "merge-pdf"],
+  },
+  {
+    slug: "crop-marks-bleed-pdf",
+    category: "print",
+    executionMode: "browser",
+    iconName: "Crop",
+    acceptedExtensions: [".pdf"],
+    acceptAttr: ".pdf,application/pdf",
+    multiple: true,
+    supportsTargetSize: false,
+    supportsCustomControls: true,
+    routeOverride: "/print?mode=marks",
+    title: { en: "Crop Marks, Registration & Bleed", id: "Tanda Potong, Registrasi & Bleed" },
+    shortDesc: {
+      en: "Add crop and registration marks, a CMYK colour bar, slug line, and mirrored or stretched bleed. Sets TrimBox/BleedBox.",
+      id: "Tambah tanda potong, registrasi, color bar CMYK, slug, dan bleed cermin/regang. Mengisi TrimBox/BleedBox.",
+    },
+    relatedSlugs: ["fold-crease-pdf", "step-repeat-pdf", "reposition-pdf"],
+  },
+  {
+    slug: "fold-crease-pdf",
+    category: "print",
+    executionMode: "browser",
+    iconName: "FoldVertical",
+    acceptedExtensions: [".pdf"],
+    acceptAttr: ".pdf,application/pdf",
+    multiple: true,
+    supportsTargetSize: false,
+    supportsCustomControls: true,
+    routeOverride: "/print?mode=fold",
+    title: { en: "Fold & Crease Marks", id: "Tanda Lipat & Crease" },
+    shortDesc: {
+      en: "Bi-fold, roll/tri-fold, Z, gate and cross fold marks or score lines, with fold-in panel compensation.",
+      id: "Tanda lipat dua, roll/lipat tiga, Z, gerbang dan silang, atau garis crease dengan kompensasi panel dalam.",
+    },
+    relatedSlugs: ["crop-marks-bleed-pdf", "booklet-pdf", "imposition-pdf"],
+  },
+  {
+    slug: "poster-tile-pdf",
+    category: "print",
+    executionMode: "browser",
+    iconName: "Grid3x3",
+    acceptedExtensions: [".pdf"],
+    acceptAttr: ".pdf,application/pdf",
+    multiple: true,
+    supportsTargetSize: false,
+    supportsCustomControls: true,
+    routeOverride: "/print?mode=tile",
+    title: { en: "Poster Tiling", id: "Pecah Poster (Tiling)" },
+    shortDesc: {
+      en: "Scale a page up and split it across A4/Letter sheets with overlap, glue lines and tile labels.",
+      id: "Perbesar halaman dan pecah ke lembar A4/Letter dengan area tumpang, garis lem dan label petak.",
+    },
+    relatedSlugs: ["imposition-pdf", "step-repeat-pdf", "pdf-layout"],
   },
 ];
 

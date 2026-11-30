@@ -588,14 +588,14 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
     expect(afterZoomW).toBeGreaterThan(beforeZoomW + 30);
   });
 
-  test("Dashboard displays Popular + 7 category sections and Pipeline Builder exposes 23 grouped steps + recipes", async ({
+  test("Dashboard displays Popular + 8 category sections and Pipeline Builder exposes 23 grouped steps + recipes", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
 
     const sections = page.locator("[data-category-section]");
-    await expect(sections).toHaveCount(8);
+    await expect(sections).toHaveCount(9);
     await expect(sections.first()).toHaveAttribute("data-category-section", "popular");
     await sections.first().scrollIntoViewIfNeeded();
     await page.screenshot({

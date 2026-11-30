@@ -28,6 +28,7 @@ import { Badge, Button, IconButton, Kbd, buttonClass } from "@/components/ui/But
 import { useOutputFolder } from "@/components/layout/OutputFolderChip";
 import {
   CATEGORY_META,
+  TOOLS_REGISTRY,
   type ToolDefinition,
 } from "@/lib/tools/registry";
 import { formatBytes } from "@/lib/tools/autoDetect";
@@ -315,6 +316,7 @@ function isWorkerNetworkFailure(err: unknown): boolean {
 }
 
 const nowMs = () => performance.now();
+const ON_DEVICE_TOOL_COUNT = TOOLS_REGISTRY.filter((t) => t.executionMode !== "server").length;
 
 export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
   const { locale, t, strictBrowserOnly, preferLocalEngine, workerAvailable } = useAppPrefs();
@@ -2413,8 +2415,8 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
           >
             <span>
               {locale === "id"
-                ? "Alat khusus ini memerlukan sambungan ke Worker (PC / Docker / Desktop) karena memproses format Office atau enkripsi AES-256. Hubungkan Worker lewat Wi-Fi di halaman Privasi, atau gunakan 32 alat Lokal/Hybrid lain yang berjalan langsung di perangkat Anda."
-                : "This specialized tool requires a connected Worker (PC / Docker / Desktop) for Office documents or AES-256 encryption. Pair a Worker in Privacy settings, or use the 32 Browser/Hybrid tools that run directly on your device."}
+                ? `Alat khusus ini memerlukan sambungan ke Worker (PC / Docker / Desktop) karena memproses format Office atau enkripsi AES-256. Hubungkan Worker lewat Wi-Fi di halaman Privasi, atau gunakan ${ON_DEVICE_TOOL_COUNT} alat Lokal/Hybrid lain yang berjalan langsung di perangkat Anda.`
+                : `This specialized tool requires a connected Worker (PC / Docker / Desktop) for Office documents or AES-256 encryption. Pair a Worker in Privacy settings, or use the ${ON_DEVICE_TOOL_COUNT} Browser/Hybrid tools that run directly on your device.`}
             </span>
             <Link href="/privacy" className={buttonClass("primary", "sm")}>
               {locale === "id" ? "Hubungkan Worker →" : "Connect Worker →"}

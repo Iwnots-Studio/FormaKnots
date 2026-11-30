@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+import { PDFDocument, StandardFonts } from "pdf-lib";
+import { DEFAULT_SPEC, foldPositions, planJob, saddleOrder, type PrintSpec, type SrcPage } from "@/lib/print/plan";
+import { prepareSources, renderPlan, toDisplayed, toUnrotated } from "@/lib/print/render";
+import { mm, paperDims, parseLength } from "@/lib/print/units";
+
+const card: SrcPage = { w: mm(85), h: mm(55), bleed: 0 };
+const spec = (over: Partial<PrintSpec>): PrintSpec => ({ ...DEFAULT_SPEC, ...over });
+const near = (a: number, b: number, tol = 0.01) => Math.abs(a - b) <= tol;
+
+async function samplePdf(count: number, wMm = 148, hMm = 210, rotate = 0): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  for (let i = 1; i <= count; i++) {
+    const p = doc.addPage([mm(wMm), mm(hMm)]);
+    p.drawText(`P${i}`, { x: 20, y: 20, size: 24, font });
+    if (rotate) p.setRotation({ type: "degrees", angle: rotate } as never);
+  }
+  return doc.save();
+}
+
+describe("units", () => {
+  it("parses arithmetic and unit suffixes without eval", () => {
+    expect(parseLength("210/3", "mm")).toBe(70);
+    expect(parseLength("1in", "mm")).toBeCloseTo(25.4);
+    expect(parseLength("(10 + 2) * 2", "mm")).toBe(24);
+    expect(parseLength("alert(1)", "mm")).toBeNull();
+    expect(parseLength("3 +", "mm")).toBeNull();
+  });
+  it("resolves paper orientation", () => {
+    const a4 = paperDims("A4", "landscape");
+    expect(a4.w).toBeGreaterThan(a4.h);
+  });
+});
+
+describe("rotation mapping", () => {
+  it("round-trips rects through every page rotation", () => {
+    const r = { x: 10, y: 20, w: 30, h: 40 };
+    for (const rot of [0, 90, 180, 270] as const) {
+      expect(toUnrotated(toDisplayed(r, rot, 200, 300), rot, 200, 300)).toEqual(r);
+    }
+  });
+});
+
+describe("planner", () => {
+  it("auto-fits ten 85x55 business cards on A4 with 5 mm margin and no gutter", () => {
+    const plan = planJob(spec({ mode: "step", gutterXMm: 0, gutterYMm: 0, bleed: { mm: 0, generate: "none" }, marks: { ...DEFAULT_SPEC.marks, crop: false } }), [card]);
+    expect(plan.summary.slots).toBe(10);
+    expect(plan.sheets).toHaveLength(1);
+    expect(plan.sheets[0].placements.every((p) => p.src === 0)).toBe(true);
+  });
+
+  it("orders saddle-stitch pages for 8 pages", () => {
+    expect(saddleOrder(8)).toEqual([
+      [7, 0, 1, 6],
+      [5, 2, 3, 4],
+    ]);
+  });
+
+  it("pads a 6-page booklet to 8 and keeps pages abutting at the spine", () => {
+    const a5: SrcPage = { w: mm(148), h: mm(210), bleed: 0 };
+    const plan = planJob(spec({ mode: "booklet", sheet: { ...DEFAULT_SPEC.sheet, size: "auto" }, bleed: { mm: 3, generate: "none" } }), Array(6).fill(a5));
+    expect(plan.sheets).toHaveLength(4); // 2 sheets x front/back
+    expect(plan.warnings).toContain("padded-blanks");
+    const [left, right] = plan.sheets[0].placements;
+    expect(near(left.trim.x + left.trim.w, right.trim.x)).toBe(true);
+    // No bleed on the spine side: left dest ends exactly at the spine.
+    expect(near(left.dest.x + left.dest.w, right.trim.x)).toBe(true);
+    // Front of sheet 1: last page on the left (blank 8), page 1 on the right.
+    expect(left.src).toBe(-1);
+    expect(right.src).toBe(0);
+  });
+
+  it("applies creep by moving content toward the spine on inner sheets", () => {
+    const a5: SrcPage = { w: mm(148), h: mm(210), bleed: 0 };
+    const plan = planJob(
+      spec({ mode: "booklet", sheet: { ...DEFAULT_SPEC.sheet, size: "auto" }, bleed: { mm: 0, generate: "none" }, booklet: { binding: "left", creepMm: 0.5, signature: 0 } }),
+      Array(8).fill(a5)
+    );
+    const outer = plan.sheets[0].placements[1];
+    const inner = plan.sheets[2].placements[1];
+    expect(outer.srcRect.x).toBe(0);
+    expect(near(inner.srcRect.x, mm(0.5))).toBe(true);
+  });
+
+  it("tiles an A3 poster across A4 sheets with overlap", () => {
+    const a3: SrcPage = { w: mm(297), h: mm(420), bleed: 0 };
+    const plan = planJob(
+      spec({ mode: "tile", sheet: { ...DEFAULT_SPEC.sheet, size: "A4", orientation: "portrait" }, marginMm: 5, tile: { scalePct: 100, overlapMm: 10, labels: true }, marks: { ...DEFAULT_SPEC.marks, crop: false } }),
+      [a3]
+    );
+    expect(plan.summary.cols).toBe(2);
+    expect(plan.summary.rows).toBe(2);
+    expect(plan.sheets).toHaveLength(4);
+    expect(plan.sheets[0].placements[0].label).toBe("A1");
+    expect(plan.sheets[0].marks.some((m) => m.kind === "line" && m.role === "glue")).toBe(true);
+  });
+
+  it("places crop marks outside the bleed at every cut line", () => {
+    const plan = planJob(spec({ mode: "single", sheet: { ...DEFAULT_SPEC.sheet, size: "auto" }, bleed: { mm: 3, generate: "none" } }), [card]);
+    const sheet = plan.sheets[0];
+    const t = sheet.trimBox!;
+    const crops = sheet.marks.filter((m) => m.kind === "line" && m.role === "crop");
+    expect(crops).toHaveLength(8);
+    for (const m of crops) {
+      if (m.kind !== "line") continue;
+      const vertical = m.x1 === m.x2;
+      if (vertical) {
+        expect([t.x, t.x + t.w].some((x) => near(x, m.x1))).toBe(true);
+        expect(Math.min(Math.abs(m.y1 - t.y), Math.abs(m.y1 - (t.y + t.h)))).toBeGreaterThanOrEqual(mm(3) - 0.01);
+      }
+    }
+  });
+
+  it("computes roll-fold panels with the inner panel compensated", () => {
+    const f = foldPositions(spec({ fold: { ...DEFAULT_SPEC.fold, preset: "trifold", compensateMm: 2 } }), mm(297), mm(210));
+    expect(f.xs).toHaveLength(2);
+    expect(near(mm(297) - f.xs[1], f.xs[0] - mm(2), 0.01)).toBe(true);
+  });
+
+  it("mirrors back-side slots for work-and-turn", () => {
+    const plan = planJob(spec({ mode: "step", duplex: "turn", bleed: { mm: 0, generate: "none" } }), [card, card]);
+    const [front, back] = plan.sheets;
+    expect(back.side).toBe("back");
+    const f0 = front.placements[0].trim;
+    const b0 = back.placements[0].trim;
+    expect(near(b0.x, front.w - f0.x - f0.w)).toBe(true);
+    expect(near(b0.y, f0.y)).toBe(true);
+  });
+
+  it("cut & stack keeps the stack in reading order after the cut", () => {
+    const pages = Array.from({ length: 20 }, () => card);
+    const plan = planJob(spec({ mode: "cutstack", gutterXMm: 0, gutterYMm: 0, bleed: { mm: 0, generate: "none" }, marks: { ...DEFAULT_SPEC.marks, crop: false } }), pages);
+    expect(plan.summary.slots).toBe(10);
+    expect(plan.sheets).toHaveLength(2);
+    // Slot 0 holds pages 0 then 1; slot 1 holds 2 then 3.
+    expect(plan.sheets[0].placements.slice(0, 2).map((p) => p.src)).toEqual([0, 2]);
+    expect(plan.sheets[1].placements.slice(0, 2).map((p) => p.src)).toEqual([1, 3]);
+  });
+});
+
+describe("renderer", () => {
+  it("renders a 2-up booklet with the right sheet size and page count", async () => {
+    const prepared = await prepareSources([{ name: "a5.pdf", bytes: await samplePdf(8) }], { bleed: { mm: 0, generate: "none" } });
+    const plan = planJob(spec({ mode: "booklet", sheet: { ...DEFAULT_SPEC.sheet, size: "A4" }, scaling: "fit", marginMm: 0, marks: { ...DEFAULT_SPEC.marks, crop: false }, bleed: { mm: 0, generate: "none" } }), prepared.pages);
+    const out = await PDFDocument.load(await renderPlan(plan, prepared.doc));
+    expect(out.getPageCount()).toBe(4);
+    const { width, height } = out.getPage(0).getSize();
+    expect(near(width, mm(297), 0.5)).toBe(true);
+    expect(near(height, mm(210), 0.5)).toBe(true);
+  });
+
+  it("writes TrimBox and a 3 mm BleedBox for single-up with marks", async () => {
+    const prepared = await prepareSources([{ name: "c.pdf", bytes: await samplePdf(1, 85, 55) }], { bleed: { mm: 3, generate: "mirror" } });
+    expect(near(prepared.pages[0].bleed, mm(3), 0.05)).toBe(true);
+    const plan = planJob(spec({ mode: "single", sheet: { ...DEFAULT_SPEC.sheet, size: "auto" }, bleed: { mm: 3, generate: "mirror" } }), prepared.pages);
+    const out = await PDFDocument.load(await renderPlan(plan, prepared.doc));
+    const page = out.getPage(0);
+    const trim = page.getTrimBox();
+    const bleed = page.getBleedBox();
+    expect(near(trim.width, mm(85), 0.05)).toBe(true);
+    expect(near(trim.x - bleed.x, mm(3), 0.05)).toBe(true);
+    expect(near(bleed.width - trim.width, mm(6), 0.05)).toBe(true);
+  });
+
+  it("describes rotated source pages in displayed orientation", async () => {
+    const prepared = await prepareSources([{ name: "r.pdf", bytes: await samplePdf(1, 210, 297, 90) }], { bleed: { mm: 0, generate: "none" } });
+    expect(prepared.pages[0].w).toBeGreaterThan(prepared.pages[0].h);
+  });
+});
