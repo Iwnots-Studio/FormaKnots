@@ -27,13 +27,19 @@ import { packZipInBrowser } from "@/lib/client-engines/archiveClient";
 import { runPipelineInBrowser } from "@/lib/client-engines/pipelineClient";
 import {
   appendWorkerTokenQuery,
+  clearAndroidDefaultSaveFolder,
+  getAndroidDefaultSaveFolder,
   getPlatformKind,
   getWorkerAuthHeaders,
   hasConfiguredWorkerEndpoint,
+  inferExportMimeType,
+  pickAndroidDefaultSaveFolder,
   probeWorkerAvailability,
   resolveRuntimeApiBaseUrl,
+  saveExportedBlob,
   setCachedWorkerReachable,
   setCustomWorkerConfig,
+  shareExportedBlob,
 } from "@/lib/platform/runtime";
 import {
   applyMagicRegionMask,
@@ -552,5 +558,110 @@ describe("Grouped Dashboard Registry & Expanded Pipeline Catalog", () => {
     expect(pipeRes.engineUsed).toBe("browser-on-device-pipeline");
     expect(pipeRes.pipelineReport?.length).toBe(5);
     expect(pipeRes.pipelineReport?.[0].notes).toBe("pdf pass-through");
+  });
+
+  it("separates Android Save-to-Folder (SAF) from direct Share Sheet exports", async () => {
+    const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+    const prevCustomEvent = globalThis.CustomEvent;
+    const listeners = new Map<string, Set<(e: unknown) => void>>();
+    let saveCalls = 0;
+    let shareCalls = 0;
+    let savedTree = "";
+
+    const dispatchMockEvent = (type: string, detail: unknown) => {
+      const evt = { type, detail };
+      listeners.get(type)?.forEach((fn) => fn(evt));
+      return true;
+    };
+
+    Object.defineProperty(globalThis, "window", {
+      value: {
+        addEventListener: (t: string, fn: (e: unknown) => void) => {
+          if (!listeners.has(t)) listeners.set(t, new Set());
+          listeners.get(t)!.add(fn);
+        },
+        removeEventListener: (t: string, fn: (e: unknown) => void) => {
+          listeners.get(t)?.delete(fn);
+        },
+        dispatchEvent: (e: { type: string; detail?: unknown }) =>
+          dispatchMockEvent(e.type, e.detail),
+        Capacitor: {
+          isNativePlatform: () => true,
+          Plugins: {
+            Filesystem: {
+              writeFile: async (opts: { path: string }) => ({
+                uri: `file:///data/user/0/id.iwnots.formaknot/cache/${opts.path}`,
+              }),
+            },
+            Share: {
+              share: async () => {
+                shareCalls += 1;
+                return {};
+              },
+            },
+          },
+        },
+        FormaKnotAndroid: {
+          getDefaultSaveFolderJson: () => savedTree,
+          pickDefaultSaveFolder: () => {
+            savedTree = JSON.stringify({
+              uri: "content://com.android.externalstorage.documents/tree/primary%3ADownload%2FFormaKnot",
+              label: "Download/FormaKnot",
+            });
+            dispatchMockEvent("formaknot:android-folder-changed", JSON.parse(savedTree));
+          },
+          clearDefaultSaveFolder: () => {
+            savedTree = "";
+            dispatchMockEvent("formaknot:android-folder-changed", {});
+          },
+          saveFileToUserLocation: (_uri: string, suggestedName: string) => {
+            saveCalls += 1;
+            dispatchMockEvent("formaknot:android-save-result", {
+              status: "saved",
+              name: suggestedName,
+              folder: "Download/FormaKnot",
+            });
+          },
+        },
+      },
+      configurable: true,
+    });
+
+    try {
+      expect(inferExportMimeType(new Blob(["%PDF"]), "doc.pdf")).toBe("application/pdf");
+      expect(getAndroidDefaultSaveFolder()).toBeNull();
+
+      const folder = await pickAndroidDefaultSaveFolder();
+      expect(folder?.label).toBe("Download/FormaKnot");
+      expect(getAndroidDefaultSaveFolder()?.label).toBe("Download/FormaKnot");
+
+      const pdfBlob = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+      const saveOutcome = await saveExportedBlob(pdfBlob, "laporan.pdf");
+      expect(saveOutcome).toEqual({
+        status: "saved",
+        filename: "laporan.pdf",
+        folder: "Download/FormaKnot",
+        message: undefined,
+      });
+      expect(saveCalls).toBe(1);
+      expect(shareCalls).toBe(0);
+
+      const shareOutcome = await shareExportedBlob(pdfBlob, "laporan.pdf");
+      expect(shareOutcome).toEqual({ status: "shared", filename: "laporan.pdf" });
+      expect(shareCalls).toBe(1);
+      expect(saveCalls).toBe(1);
+
+      clearAndroidDefaultSaveFolder();
+      expect(getAndroidDefaultSaveFolder()).toBeNull();
+    } finally {
+      if (prevWindow === undefined) {
+        delete (globalThis as unknown as { window?: unknown }).window;
+      } else {
+        Object.defineProperty(globalThis, "window", { value: prevWindow, configurable: true });
+      }
+      if (prevCustomEvent !== undefined) {
+        globalThis.CustomEvent = prevCustomEvent;
+      }
+    }
   });
 });

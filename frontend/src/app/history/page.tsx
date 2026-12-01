@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, History, ShieldCheck, Trash2 } from "lucide-react";
+import { History, ShieldCheck, Trash2 } from "lucide-react";
 import { useAppPrefs } from "@/lib/i18n/I18nProvider";
 import {
   clearAllHistory,
@@ -10,7 +10,7 @@ import {
   type HistoryRecord,
 } from "@/lib/storage/historyDb";
 import { formatBytes } from "@/lib/tools/autoDetect";
-import { saveExportedBlob } from "@/lib/platform/runtime";
+import { ExportActions } from "@/components/shared/ExportActions";
 import { purgeServerTempFiles } from "@/lib/api/client";
 
 export default function HistoryPage() {
@@ -102,17 +102,13 @@ export default function HistoryPage() {
                   {item.executionMode === "browser" ? t.badgeBrowser : item.engineUsed}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    void saveExportedBlob(item.blob, item.fileName);
-                  }}
-                  className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  {locale === "id" ? "Unduh" : "Download"}
-                </button>
+              <div className="flex items-start gap-2">
+                <ExportActions
+                  blob={item.blob}
+                  filename={item.fileName}
+                  compact
+                  primaryButtonClassName="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                />
                 <button
                   type="button"
                   onClick={async () => {

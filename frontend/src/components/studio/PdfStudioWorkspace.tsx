@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatUserFriendlyError } from "@/lib/errors/humanizeError";
-import { saveExportedBlob } from "@/lib/platform/runtime";
+import { ExportActions } from "@/components/shared/ExportActions";
 import {
   ArrowLeft,
   ArrowRight,
@@ -605,16 +605,13 @@ export function PdfStudioWorkspace() {
             <span className="text-sm font-semibold text-emerald-900 dark:text-emerald-200">
               Studio PDF ready ({(outputBlob.size / 1024).toFixed(1)} KB).
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                void saveExportedBlob(outputBlob, `${pdfFile.name.replace(/\.pdf$/i, "")}_studio.pdf`);
-              }}
-              className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg bg-emerald-700 px-4 text-xs font-bold text-white hover:bg-emerald-800"
-            >
-              <Download className="h-4 w-4" />
-              Download Edited PDF
-            </button>
+            <ExportActions
+              blob={outputBlob}
+              filename={`${pdfFile.name.replace(/\.pdf$/i, "")}_studio.pdf`}
+              downloadLabel="Download Edited PDF"
+              compact
+              primaryButtonClassName="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg bg-emerald-700 px-4 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
+            />
           </div>
           <div className="rounded-xl border border-emerald-200 bg-white p-4 dark:border-emerald-800 dark:bg-slate-900">
             <PdfSlidesPreviewStage

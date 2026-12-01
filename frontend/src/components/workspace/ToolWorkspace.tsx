@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { formatUserFriendlyError } from "@/lib/errors/humanizeError";
-import { saveExportedBlob, setCachedWorkerReachable } from "@/lib/platform/runtime";
+import { ExportActions } from "@/components/shared/ExportActions";
+import { setCachedWorkerReachable } from "@/lib/platform/runtime";
 import {
   AlertCircle,
   Archive,
@@ -2239,13 +2240,12 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
     }
   };
 
-  const handleDownloadAllZip = async () => {
-    if (results.length === 0) return;
+  const buildBatchZipPayload = async (): Promise<{ blob: Blob; filename: string }> => {
     const JSZip = (await import("jszip")).default;
     const zip = new JSZip();
     results.forEach((r) => zip.file(r.outputFilename, r.outputBlob));
     const zipBlob = await zip.generateAsync({ type: "blob" });
-    await saveExportedBlob(zipBlob, `formaknot_${tool.slug}_batch.zip`);
+    return { blob: zipBlob, filename: `formaknot_${tool.slug}_batch.zip` };
   };
 
   const handlePurgeWorker = async () => {
@@ -4082,14 +4082,13 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
               {locale === "id" ? "Hasil Pemrosesan" : "Processed Outputs"} ({results.length})
             </h2>
             {results.length > 1 && (
-              <button
-                type="button"
-                onClick={handleDownloadAllZip}
-                className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-orange-600 px-4 text-sm font-semibold text-white hover:bg-orange-700"
-              >
-                <Archive className="h-4 w-4" aria-hidden="true" />
-                {t.downloadAllZip}
-              </button>
+              <ExportActions
+                filename={`formaknot_${tool.slug}_batch.zip`}
+                onPrepareExport={buildBatchZipPayload}
+                downloadLabel={t.downloadAllZip}
+                downloadIcon={<Archive className="h-4 w-4" aria-hidden="true" />}
+                primaryButtonClassName="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-orange-600 px-4 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-60"
+              />
             )}
           </div>
 

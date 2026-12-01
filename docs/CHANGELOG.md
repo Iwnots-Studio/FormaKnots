@@ -19,8 +19,8 @@
   - **Static Export & Platform Adapter (`frontend/src/lib/platform/runtime.ts`, `next.config.ts`, `client.ts`)**: Added dual-target `build:native` (`FORMAKNOT_BUILD_TARGET=native`, isolated `distDir: ".next-native"`, `output: "export"` into `frontend/out/`), `force-static` on `robots.ts` & `sitemap.ts`, unified `saveExportedBlob()` (native OS Save Dialog on Desktop, Capacitor Filesystem + OS Share Sheet on Android/iOS), `share_target` & `file_handlers` in `manifest.webmanifest`, `StagedFilesContext` `"formaknot:native-files"` listener, and `<WorkerConnectionCard />` on `/privacy` for LAN/Docker remote pairing.
   - **Bundled Python FastAPI + FFmpeg Sidecar (`sidecar_entry.py`, `build_sidecar.py`, `config.py`, `main.py`, `capabilities.py`)**: Added ephemeral `--port 0` / `--port-file` socket binding, `X-FormaKnot-Token` / `?token=` IPC auth guard, PyInstaller single-file sidecar packaging (`formaknot-worker-x86_64-pc-windows-msvc.exe`, `291.35 MB`) with bundled `ffmpeg.exe` & `ffprobe.exe` resolved inside frozen `_MEIPASS`.
   - **Desktop Executable (`apps/desktop/`) & Mobile/Tablet App (`apps/mobile/`)**:
-    - Built Tauri v2 Desktop Windows installer **`FormaKnot-v0.2.9-windows-x64-setup.exe`** (`291.20 MB`) and Portable Windows bundle **`FormaKnot-v0.2.9-windows-x64-portable.zip`** (`294.52 MB`, pairing `FormaKnot.exe` + `formaknot-worker.exe`) with OS file associations, `25s` cold-start sidecar readiness retry, and full Windows process-tree shutdown cleanup (`taskkill /T /F`).
-    - Scaffolded Capacitor 7 `android` & `ios` apps with `ACTION_SEND`/`ACTION_SEND_MULTIPLE`/`ACTION_VIEW` intents + `MainActivity` ContentResolver bridge; configured optional PKCS12 release signing in `apps/mobile/android/app/build.gradle` and built signed **`FormaKnot-v0.2.9-android-release.apk`** (`5.46 MB`, v1+v2 verified by `apksigner` & verified APK asset chunks) and **`FormaKnot-v0.2.9-android-release.aab`** (`5.29 MB`) plus `SHA256SUMS.txt`.
+    - Built Tauri v2 Desktop Windows installer **`FormaKnot-v0.2.9-windows-x64-setup.exe`** (`291.21 MB`) and Portable Windows bundle **`FormaKnot-v0.2.9-windows-x64-portable.zip`** (`294.53 MB`, pairing `FormaKnot.exe` + `formaknot-worker.exe`) with OS file associations, `25s` cold-start sidecar readiness retry, and full Windows process-tree shutdown cleanup (`taskkill /T /F`).
+    - Scaffolded Capacitor 7 `android` & `ios` apps with `ACTION_SEND`/`ACTION_SEND_MULTIPLE`/`ACTION_VIEW` intents, `MainActivity` ContentResolver + Android Storage Access Framework (`ACTION_CREATE_DOCUMENT` & `ACTION_OPEN_DOCUMENT_TREE` configurable download folder), split **Download** + **Share** buttons (`ExportActions.tsx`), PKCS12 release signing (`apps/mobile/android/app/build.gradle`), signed **`FormaKnot-v0.2.9-android-release.apk`** (`5.47 MB`, v1+v2 verified by `apksigner` & verified APK asset chunks), **`FormaKnot-v0.2.9-android-release.aab`** (`5.30 MB`), and `SHA256SUMS.txt`.
   - **Native Static Export Sync Fix (`frontend/package.json`), Android Worker Auto-Detection & Expanded Pipeline (`runtime.ts`, `I18nProvider.tsx`, `pdfExtendedClient.ts`, `archiveClient.ts`, `pipelineClient.ts`, `pipeline_service.py`)**:
     - Fixed `build:native` in `frontend/package.json` where Next.js 16 `distDir: ".next-native"` with `output: "export"` emitted fresh static exports into `.next-native/` instead of `frontend/out/`, ensuring Capacitor Android and Tauri Desktop bundles always ship the latest static export (`out/`).
     - Resolved Capacitor WebView failures where Hybrid tools defaulted to `https://localhost:8000` despite no local Python server on Android: added SSR-safe `workerAvailable` / `preferLocalEngine` state (`probeWorkerAvailability()`, skipping `localhost` probe on Capacitor unless a LAN/Cloud worker is saved in `/privacy`) plus automatic mid-session `network_unreachable` fallback across `ToolWorkspace`, `PdfStudioWorkspace`, `PipelineBuilder`, and `BgMaskEditor`.
@@ -36,15 +36,15 @@
 - `ruff check src tests`: `All checks passed!`
 - `mypy src`: `Success: no issues found in 39 source files`
 - `pytest -v`: `24 passed` (incl. `test_desktop_ipc_token_enforcement` and locked PDF CORS 400 validation)
-- `npm test` (Vitest): `21 passed` (incl. Capacitor Android auto-detection, 32 hybrid / 8 server registry audit, `humanizeError.ts`, extended client engines & pipeline tests)
+- `npm test` (Vitest): `22 passed` (incl. Android SAF folder picker vs Share isolation, Capacitor auto-detection, 32 hybrid / 8 server registry audit, `humanizeError.ts`, extended client engines & pipeline tests)
 - `npm run lint` (ESLint): `0 errors, 0 warnings`
 - `npm run build` & `npm run build:native`: `49` web routes + `49` static export routes (`frontend/out/`)
 - Release binaries verified & checksummed (`releases/v0.2.9/SHA256SUMS.txt`):
-  - `FormaKnot-v0.2.9-windows-x64-setup.exe` (`291.20 MB`)
-  - `FormaKnot-v0.2.9-windows-x64-portable.zip` (`294.52 MB`)
-  - `FormaKnot-v0.2.9-android-release.apk` (`5.46 MB`, `apksigner verify` v1+v2 `true`, verified `browser-on-device-pipeline` chunk inside APK)
-  - `FormaKnot-v0.2.9-android-release.aab` (`5.29 MB`)
-- `npx playwright test --workers=1 --reporter=list`: `15 passed (28.0s)` + direct static export `frontend/out/` `mobile-fallback.spec.ts` `1 passed (1.7s)`
+  - `FormaKnot-v0.2.9-windows-x64-setup.exe` (`291.21 MB`)
+  - `FormaKnot-v0.2.9-windows-x64-portable.zip` (`294.53 MB`)
+  - `FormaKnot-v0.2.9-android-release.apk` (`5.47 MB`, `apksigner verify` v1+v2 `true`, verified `saveFileToUserLocation` chunk inside APK)
+  - `FormaKnot-v0.2.9-android-release.aab` (`5.30 MB`)
+- `npx playwright test --workers=1 --reporter=list`: `15 passed (22.1s)` + direct static export `frontend/out/` `mobile-fallback.spec.ts` `1 passed (2.1s)`
 
 ## [0.2.8] - 2026-11-30
 

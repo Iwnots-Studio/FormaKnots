@@ -3,14 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { formatUserFriendlyError } from "@/lib/errors/humanizeError";
-import { saveExportedBlob } from "@/lib/platform/runtime";
+import { ExportActions } from "@/components/shared/ExportActions";
 import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
   BookmarkPlus,
   Check,
-  Download,
   FolderUp,
   Loader2,
   Play,
@@ -642,16 +641,13 @@ export function PipelineBuilder() {
                     All {output.report?.length || steps.length} steps completed sequentially.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void saveExportedBlob(output.blob, output.filename);
-                  }}
-                  className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg bg-emerald-700 px-4 text-xs font-bold text-white hover:bg-emerald-800"
-                >
-                  <Download className="h-4 w-4" />
-                  Download Output
-                </button>
+                <ExportActions
+                  blob={output.blob}
+                  filename={output.filename}
+                  downloadLabel="Download Output"
+                  compact
+                  primaryButtonClassName="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg bg-emerald-700 px-4 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
+                />
               </div>
               {output.report && (
                 <ul className="mt-3 space-y-1 font-mono text-[11px] text-emerald-900 dark:text-emerald-200">

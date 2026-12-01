@@ -1,14 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Link2, RotateCcw, Server } from "lucide-react";
+import { Check, FolderCog, Link2, RotateCcw, Server, X } from "lucide-react";
 import { fetchWorkerCapabilities } from "@/lib/api/client";
 import { useAppPrefs } from "@/lib/i18n/I18nProvider";
 import {
+  clearAndroidDefaultSaveFolder,
+  getAndroidDefaultSaveFolder,
   getCustomWorkerConfig,
   getPlatformKind,
+  pickAndroidDefaultSaveFolder,
   resolveRuntimeApiBaseUrl,
   setCustomWorkerConfig,
+  type AndroidFolderPreference,
 } from "@/lib/platform/runtime";
 
 export function WorkerConnectionCard() {
@@ -18,15 +22,24 @@ export function WorkerConnectionCard() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [activeBase, setActiveBase] = useState("");
   const [platform, setPlatform] = useState("web");
+  const [androidFolder, setAndroidFolder] = useState<AndroidFolderPreference | null>(null);
 
   useEffect(() => {
     const sync = () => {
-      setPlatform(getPlatformKind());
+      const kind = getPlatformKind();
+      setPlatform(kind);
       setActiveBase(resolveRuntimeApiBaseUrl());
+      if (kind === "capacitor") {
+        setAndroidFolder(getAndroidDefaultSaveFolder());
+      }
     };
     sync();
     window.addEventListener("formaknot:worker-config-changed", sync);
-    return () => window.removeEventListener("formaknot:worker-config-changed", sync);
+    window.addEventListener("formaknot:android-folder-changed", sync);
+    return () => {
+      window.removeEventListener("formaknot:worker-config-changed", sync);
+      window.removeEventListener("formaknot:android-folder-changed", sync);
+    };
   }, []);
 
   const handleSaveAndTest = async () => {
@@ -129,6 +142,65 @@ export function WorkerConnectionCard() {
           </span>
         )}
       </div>
+
+      {platform === "capacitor" && (
+        <div className="mt-5 border-t border-slate-200 pt-5 dark:border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <FolderCog className="h-4 w-4 text-blue-600" aria-hidden="true" />
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                {locale === "id"
+                  ? "Folder Simpan Unduhan Android"
+                  : "Android Download Save Folder"}
+              </h3>
+            </div>
+            <span className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-[11px] text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              {androidFolder
+                ? androidFolder.label
+                : locale === "id"
+                  ? "Tanya folder setiap unduh"
+                  : "Ask folder every download"}
+            </span>
+          </div>
+          <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">
+            {locale === "id"
+              ? "Pilih folder tujuan tetap (misalnya Downloads/FormaKnot atau kartu SD) agar tombol Unduh langsung menyimpan ke sana, atau biarkan kosong untuk memilih lokasi tiap file."
+              : "Pick a default destination folder (for example Downloads/FormaKnot or SD card) for 1-tap saving, or leave unset to choose the folder each time."}
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                const next = await pickAndroidDefaultSaveFolder();
+                setAndroidFolder(next);
+              }}
+              className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-700"
+            >
+              <FolderCog className="h-3.5 w-3.5" aria-hidden="true" />
+              {androidFolder
+                ? locale === "id"
+                  ? "Ganti Folder Bawaan"
+                  : "Change Default Folder"
+                : locale === "id"
+                  ? "Pilih Folder Bawaan"
+                  : "Choose Default Folder"}
+            </button>
+            {androidFolder && (
+              <button
+                type="button"
+                onClick={() => {
+                  clearAndroidDefaultSaveFolder();
+                  setAndroidFolder(null);
+                }}
+                className="inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                {locale === "id" ? "Tanya Tiap Unduh" : "Ask Each Time"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

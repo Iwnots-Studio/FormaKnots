@@ -10,9 +10,9 @@ Dokumen ini menjelaskan cara menginstal, memverifikasi integritas file rilis, me
 
 | Platform | Metode Instalasi | Nama Artefak / Lokasi | Ukuran | Kemampuan Eksekusi |
 | :--- | :--- | :--- | :---: | :--- |
-| **Windows (`x64`) — Installer** | Wizard NSIS (`.exe`) | `FormaKnot-v0.2.9-windows-x64-setup.exe` | `291.20 MB` | **100% Offline Penuh (40/40 alat)**: WebView UI + sidecar FastAPI Python & FFmpeg terpaket lokal. |
-| **Windows (`x64`) — Portabel** | Ekstrak ZIP tanpa install | `FormaKnot-v0.2.9-windows-x64-portable.zip` | `294.52 MB` | **100% Offline Penuh (40/40 alat)**: jalankan `FormaKnot.exe` langsung bersama `formaknot-worker.exe`. |
-| **Android (Phone & Tablet)** | Sideload Signed APK / Play AAB | `FormaKnot-v0.2.9-android-release.apk` / `.aab` | `5.46 MB` / `5.29 MB` | **32/40 alat + PDF Studio & Pipeline On-Device** tanpa server **+** pairing opsional ke **LAN/Docker/Cloud Worker** untuk 8 alat Office/AES-256. |
+| **Windows (`x64`) — Installer** | Wizard NSIS (`.exe`) | `FormaKnot-v0.2.9-windows-x64-setup.exe` | `291.21 MB` | **100% Offline Penuh (40/40 alat)**: WebView UI + sidecar FastAPI Python & FFmpeg terpaket lokal. |
+| **Windows (`x64`) — Portabel** | Ekstrak ZIP tanpa install | `FormaKnot-v0.2.9-windows-x64-portable.zip` | `294.53 MB` | **100% Offline Penuh (40/40 alat)**: jalankan `FormaKnot.exe` langsung bersama `formaknot-worker.exe`. |
+| **Android (Phone & Tablet)** | Sideload Signed APK / Play AAB | `FormaKnot-v0.2.9-android-release.apk` / `.aab` | `5.47 MB` / `5.30 MB` | **32/40 alat + PDF Studio & Pipeline On-Device** tanpa server, **Simpan ke Folder (SAF) + Bagikan**, serta pairing **LAN/Docker Worker**. |
 | **iOS & iPadOS (`iPhone`/`iPad`)** | Build Xcode di macOS / PWA | `apps/mobile/ios/App/App.xcworkspace` | Source | Sama seperti Android (Capacitor 7 WKWebView + OS Share Sheet + Filesystem + LAN Worker pairing). |
 | **macOS & Linux Desktop** | Build dari source / GitHub CI | `.github/workflows/release.yml` (`apps/desktop/`) | CI / Source | Tauri v2 + sidecar FastAPI/FFmpeg lokal (`.dmg`, `.AppImage`, `.deb`). |
 | **Web / PWA / Docker** | Browser modern / `docker compose` | `docker-compose.yml` (`:3000` & `:8000`) | Self-host | Zero-install di Chrome/Edge/Safari (*Install App / Add to Home Screen*) atau full-stack server lokal. |
@@ -25,10 +25,10 @@ Setiap rilis di GitHub menyertakan berkas `SHA256SUMS.txt`. Pastikan hash berkas
 
 | File Artefak | SHA-256 (`v0.2.9`) |
 | :--- | :--- |
-| `FormaKnot-v0.2.9-windows-x64-setup.exe` | `a3963ffe23ce2e79a911baff28ce17cc6e534ae702189eed05ab2d943b9d580c` |
-| `FormaKnot-v0.2.9-windows-x64-portable.zip` | `480ca4a3d917b4f856564d1b8c831c7ce039f49fe59972c69cc4b6faf74279ed` |
-| `FormaKnot-v0.2.9-android-release.apk` | `ca48c9a4d08cfa12a965ea3abdca5efc5d80ca7eecff34d6b9e9e3f5f82dcc18` |
-| `FormaKnot-v0.2.9-android-release.aab` | `96ee3481877686cf5d64f5758c3638dd82658b4b8fc3f02c6706148056a47e0f` |
+| `FormaKnot-v0.2.9-windows-x64-setup.exe` | `39a042510c202809514fb5e71432d589b6c5e097ec912fec967340035d5a83bf` |
+| `FormaKnot-v0.2.9-windows-x64-portable.zip` | `4659c8201b1927069521de785c2abed7e89cbffe8bf79e478550b401ef85c60a` |
+| `FormaKnot-v0.2.9-android-release.apk` | `53e16250289408a70c8f310ba5e16d5a9fc5c982ab70ba905da9b44a303cf0df` |
+| `FormaKnot-v0.2.9-android-release.aab` | `2541a0c699557047a0ed7e0795c14418df8a708a78a2f3d373427f19f0e1d0be` |
 
 ### Di Windows (PowerShell)
 ```powershell
@@ -90,7 +90,9 @@ sha256sum -c SHA256SUMS.txt
 ### Fitur Native Android & Tablet
 - **Share Sheet Langsung (*Kirim ke FormaKnot*)**: Pilih satu atau banyak file (`PDF`, gambar, audio, video, atau dokumen) di WhatsApp / Gallery / Google Drive / File Manager → ketuk **Share → FormaKnot**. Aplikasi langsung terbuka dengan file sudah dimuat di halaman beranda (`StagedFilesContext` + jembatan `FormaKnotAndroid`).
 - **Open With**: Membuka `.pdf`, gambar, media, atau berkas teks dari pengelola file langsung dengan FormaKnot.
-- **Simpan & Bagikan Ekspor**: Semua tombol **Unduh / Ekspor** menggunakan plugin Capacitor `@capacitor/filesystem` + `@capacitor/share` untuk menyimpan atau langsung meneruskan hasil ke WhatsApp, Email, Google Drive, atau folder Downloads.
+- **2 Tombol Ekspor Terpisah (`Unduh` ke Folder + `Bagikan`)**:
+  - Tombol **Unduh** (*Download / Save*) langsung membuka pemilih folder Android (Android Storage Access Framework `ACTION_CREATE_DOCUMENT`) atau menyimpan langsung ke **Folder Simpan Bawaan** pilihan Anda (atur lewat link **Atur Folder** di bawah tombol Unduh maupun di menu `/privacy` via `ACTION_OPEN_DOCUMENT_TREE`).
+  - Tombol **Bagikan** (*Share*) terpisah membuka Share Sheet OS Android (`@capacitor/share`) untuk meneruskan hasil ke WhatsApp, Email, Telegram, atau Google Drive secara instan.
 - **Layout Responsif Tablet & Layar Lipat**: UI menyesuaikan otomatis dari lebar `375px` ponsel hingga tablet split-view (`768px–1440px`) dengan `viewportFit: "cover"` aman terhadap poni/navigation bar.
 
 ### Menghubungkan Android/Tablet ke Worker LAN / Docker / Cloud *(Opsional)*

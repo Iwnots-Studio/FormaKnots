@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, Download, Eye, Info, Wand2 } from "lucide-react";
+import { CheckCircle2, Eye, Info, Wand2 } from "lucide-react";
 import { useAppPrefs } from "@/lib/i18n/I18nProvider";
 import { formatBytes } from "@/lib/tools/autoDetect";
-import { saveExportedBlob } from "@/lib/platform/runtime";
+import { ExportActions } from "@/components/shared/ExportActions";
 import { resolveBlobPreview, type ResolvedBlobPreview } from "@/lib/tools/previewMedia";
 import { PdfSlidesPreviewStage } from "@/components/shared/PdfSlidesPreviewStage";
 import { ZoomablePreviewStage } from "@/components/shared/ZoomablePreviewFrame";
@@ -83,10 +83,6 @@ export function BeforeAfterInspector({
     };
   }, [item, showCompareSlider]);
 
-  const downloadOne = () => {
-    void saveExportedBlob(item.outputBlob, item.outputFilename);
-  };
-
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -135,14 +131,7 @@ export function BeforeAfterInspector({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={downloadOne}
-            className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white transition-colors duration-200 hover:bg-blue-700"
-          >
-            <Download className="h-4 w-4" aria-hidden="true" />
-            {locale === "id" ? "Unduh" : "Download"}
-          </button>
+          <ExportActions blob={item.outputBlob} filename={item.outputFilename} />
         </div>
       </div>
 

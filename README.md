@@ -137,10 +137,10 @@ docker compose up --build
 
 | Release Binary (`v0.2.9`) | Format | Size | Notes |
 | :--- | :--- | :---: | :--- |
-| **`FormaKnot-v0.2.9-windows-x64-setup.exe`** | Windows x64 NSIS Installer | `291.20 MB` | Full offline suite (Tauri v2 + bundled FastAPI & FFmpeg sidecar + OS file associations) |
-| **`FormaKnot-v0.2.9-windows-x64-portable.zip`** | Windows x64 Portable Archive | `294.52 MB` | Extract & run `FormaKnot.exe` alongside `formaknot-worker.exe` (zero install) |
-| **`FormaKnot-v0.2.9-android-release.apk`** | Android Signed Release APK | `5.46 MB` | **32/40 tools + Studio + Pipeline on-device** with Share Sheet & optional LAN/Docker pairing |
-| **`FormaKnot-v0.2.9-android-release.aab`** | Android App Bundle | `5.29 MB` | Play Store-ready bundle; **iOS/iPadOS** Xcode project ready in `apps/mobile/ios/App/` |
+| **`FormaKnot-v0.2.9-windows-x64-setup.exe`** | Windows x64 NSIS Installer | `291.21 MB` | Full offline suite (Tauri v2 + bundled FastAPI & FFmpeg sidecar + OS file associations) |
+| **`FormaKnot-v0.2.9-windows-x64-portable.zip`** | Windows x64 Portable Archive | `294.53 MB` | Extract & run `FormaKnot.exe` alongside `formaknot-worker.exe` (zero install) |
+| **`FormaKnot-v0.2.9-android-release.apk`** | Android Signed Release APK | `5.47 MB` | **32/40 tools + Studio + Pipeline on-device**, configurable Save-to-Folder & Share buttons |
+| **`FormaKnot-v0.2.9-android-release.aab`** | Android App Bundle | `5.30 MB` | Play Store-ready bundle; **iOS/iPadOS** Xcode project ready in `apps/mobile/ios/App/` |
 | **`SHA256SUMS.txt`** | Checksums | `423 B` | SHA-256 verification digests for all release assets |
 
 Build from source:
@@ -164,10 +164,10 @@ Build from source:
 | :--- | :--- | :--- |
 | **Backend Lint & Types** | `ruff check src tests` · `mypy src` | `All checks passed!` · `0` issues across `39` source files |
 | **Backend Test Suite** | `pytest -v` | **`24 passed`** (`24.86s`) incl. desktop IPC token auth & sidecar bundle |
-| **Frontend Unit & Lint** | `npm test` · `npm run lint` | **`21 passed`** (Vitest) · `0` ESLint errors/warnings |
+| **Frontend Unit & Lint** | `npm test` · `npm run lint` | **`22 passed`** (Vitest) · `0` ESLint errors/warnings |
 | **Web & Native Builds** | `npm run build` · `npm run build:native` | **`49` web routes** + synced **`frontend/out/`** static export (`49` routes) |
-| **Desktop & Android Releases** | `build-release.ps1` · `apksigner verify` | Windows NSIS (`291.20 MB`) · Portable ZIP (`294.52 MB`) · Signed APK (`5.46 MB`, v1+v2 verified) · AAB (`5.29 MB`) |
-| **E2E & Visual Suite** | `npx playwright test` | **`15 passed`** (`28.0s`) + static `out/` export E2E (**`1 passed`**) & `32` screenshots |
+| **Desktop & Android Releases** | `build-release.ps1` · `apksigner verify` | Windows NSIS (`291.21 MB`) · Portable ZIP (`294.53 MB`) · Signed APK (`5.47 MB`, v1+v2 verified) · AAB (`5.30 MB`) |
+| **E2E & Visual Suite** | `npx playwright test` | **`15 passed`** (`22.1s`) + static `out/` export E2E (**`1 passed`**) & `32` screenshots |
 
 ---
 
