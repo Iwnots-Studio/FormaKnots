@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build",
-    "build:native": "node -e \"process.env.FORMAKNOT_BUILD_TARGET='native'; require('child_process').execSync('npx next build', {stdio:'inherit'})\"",
+    "build:native": "node -e \"const fs=require('fs'),cp=require('child_process'); process.env.FORMAKNOT_BUILD_TARGET='native'; fs.rmSync('.next-native',{recursive:true,force:true}); fs.rmSync('out',{recursive:true,force:true}); cp.execSync('npx next build',{stdio:'inherit'}); fs.cpSync('.next-native','out',{recursive:true}); if(!fs.existsSync('out/index.html')||!fs.existsSync('out/pipeline/index.html')) throw new Error('Native static export out/ incomplete');\"",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",

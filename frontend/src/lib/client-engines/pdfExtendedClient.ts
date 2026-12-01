@@ -157,6 +157,30 @@ export async function compressPdfInBrowser(
     }
   } else if (options.mode === "target_size" && options.targetBytes) {
     const target = Math.max(1024, options.targetBytes);
+    if (!options.grayscale) {
+      const quickDoc = await PDFDocument.load(buf);
+      if (options.stripMetadata) {
+        quickDoc.setTitle("");
+        quickDoc.setAuthor("");
+        quickDoc.setSubject("");
+        quickDoc.setKeywords([]);
+      }
+      const quickBytes = await quickDoc.save({ useObjectStreams: true });
+      const quickBlob = new Blob([new Uint8Array(quickBytes)], { type: "application/pdf" });
+      if (quickBlob.size <= target) {
+        onProgress?.(100);
+        const savedQuick = Math.max(0, file.size - quickBlob.size);
+        return {
+          blob: quickBlob,
+          originalBytes: file.size,
+          outputBytes: quickBlob.size,
+          savedPercent: file.size > 0 ? Number(((savedQuick / file.size) * 100).toFixed(2)) : 0,
+          targetReached: true,
+          engineUsed: "browser-pdf-lib-stream",
+        };
+      }
+    }
+
     let lo = 22;
     let hi = 88;
     let bestUnder: Blob | null = null;

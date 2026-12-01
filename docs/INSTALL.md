@@ -10,9 +10,9 @@ Dokumen ini menjelaskan cara menginstal, memverifikasi integritas file rilis, me
 
 | Platform | Metode Instalasi | Nama Artefak / Lokasi | Ukuran | Kemampuan Eksekusi |
 | :--- | :--- | :--- | :---: | :--- |
-| **Windows (`x64`) — Installer** | Wizard NSIS (`.exe`) | `FormaKnot-v0.2.9-windows-x64-setup.exe` | `291.18 MB` | **100% Offline Penuh (40/40 alat)**: WebView UI + sidecar FastAPI Python & FFmpeg terpaket lokal. |
-| **Windows (`x64`) — Portabel** | Ekstrak ZIP tanpa install | `FormaKnot-v0.2.9-windows-x64-portable.zip` | `294.50 MB` | **100% Offline Penuh (40/40 alat)**: jalankan `FormaKnot.exe` langsung bersama `formaknot-worker.exe`. |
-| **Android (Phone & Tablet)** | Sideload Signed APK / Play AAB | `FormaKnot-v0.2.9-android-release.apk` / `.aab` | `5.43 MB` / `5.26 MB` | **32/40 alat + PDF Studio & Pipeline On-Device** tanpa server **+** pairing opsional ke **LAN/Docker/Cloud Worker** untuk 8 alat Office/AES-256. |
+| **Windows (`x64`) — Installer** | Wizard NSIS (`.exe`) | `FormaKnot-v0.2.9-windows-x64-setup.exe` | `291.20 MB` | **100% Offline Penuh (40/40 alat)**: WebView UI + sidecar FastAPI Python & FFmpeg terpaket lokal. |
+| **Windows (`x64`) — Portabel** | Ekstrak ZIP tanpa install | `FormaKnot-v0.2.9-windows-x64-portable.zip` | `294.52 MB` | **100% Offline Penuh (40/40 alat)**: jalankan `FormaKnot.exe` langsung bersama `formaknot-worker.exe`. |
+| **Android (Phone & Tablet)** | Sideload Signed APK / Play AAB | `FormaKnot-v0.2.9-android-release.apk` / `.aab` | `5.46 MB` / `5.29 MB` | **32/40 alat + PDF Studio & Pipeline On-Device** tanpa server **+** pairing opsional ke **LAN/Docker/Cloud Worker** untuk 8 alat Office/AES-256. |
 | **iOS & iPadOS (`iPhone`/`iPad`)** | Build Xcode di macOS / PWA | `apps/mobile/ios/App/App.xcworkspace` | Source | Sama seperti Android (Capacitor 7 WKWebView + OS Share Sheet + Filesystem + LAN Worker pairing). |
 | **macOS & Linux Desktop** | Build dari source / GitHub CI | `.github/workflows/release.yml` (`apps/desktop/`) | CI / Source | Tauri v2 + sidecar FastAPI/FFmpeg lokal (`.dmg`, `.AppImage`, `.deb`). |
 | **Web / PWA / Docker** | Browser modern / `docker compose` | `docker-compose.yml` (`:3000` & `:8000`) | Self-host | Zero-install di Chrome/Edge/Safari (*Install App / Add to Home Screen*) atau full-stack server lokal. |
@@ -25,10 +25,10 @@ Setiap rilis di GitHub menyertakan berkas `SHA256SUMS.txt`. Pastikan hash berkas
 
 | File Artefak | SHA-256 (`v0.2.9`) |
 | :--- | :--- |
-| `FormaKnot-v0.2.9-windows-x64-setup.exe` | `51eb226de5c37d9dbe7467c42cc60ed0ea2ef5cbce2b4efef389bfb22f366dff` |
-| `FormaKnot-v0.2.9-windows-x64-portable.zip` | `eb4e56fad5f4ff6cadbb8266641413897f017a326d34d8721484b57df92edb1f` |
-| `FormaKnot-v0.2.9-android-release.apk` | `562995f0cbfaabbc7a32e4cc1e926c1e960240d2cce9098003808924c2a6091c` |
-| `FormaKnot-v0.2.9-android-release.aab` | `86ba0a73ab05d245f816a394ef72bccb50c51d6fdeb77930ae968849d345db12` |
+| `FormaKnot-v0.2.9-windows-x64-setup.exe` | `a3963ffe23ce2e79a911baff28ce17cc6e534ae702189eed05ab2d943b9d580c` |
+| `FormaKnot-v0.2.9-windows-x64-portable.zip` | `480ca4a3d917b4f856564d1b8c831c7ce039f49fe59972c69cc4b6faf74279ed` |
+| `FormaKnot-v0.2.9-android-release.apk` | `ca48c9a4d08cfa12a965ea3abdca5efc5d80ca7eecff34d6b9e9e3f5f82dcc18` |
+| `FormaKnot-v0.2.9-android-release.aab` | `96ee3481877686cf5d64f5758c3638dd82658b4b8fc3f02c6706148056a47e0f` |
 
 ### Di Windows (PowerShell)
 ```powershell

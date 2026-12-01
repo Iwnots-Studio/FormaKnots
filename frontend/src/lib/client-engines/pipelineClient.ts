@@ -64,11 +64,43 @@ export async function runPipelineInBrowser(
     let notes = "on-device";
 
     if (step.operation === "images_to_pdf") {
-      const pdfBlob = await imagesToPdfInBrowser(currentFiles, {
-        pageSize: (p.page_size as "A4" | "Letter" | "Legal") || "A4",
-        marginMm: Number(p.margin_mm ?? 10),
-      });
-      nextFiles.push(toFile(pdfBlob, `${stemOf(currentFiles[0].name)}.pdf`));
+      const pdfInputs = currentFiles.filter((f) => extOf(f.name) === "pdf");
+      const imgInputs = currentFiles.filter((f) => extOf(f.name) !== "pdf");
+      const builtPdfs: File[] = [];
+      if (imgInputs.length > 0) {
+        const pdfBlob = await imagesToPdfInBrowser(imgInputs, {
+          pageSize: (p.page_size as "A4" | "Letter" | "Legal") || "A4",
+          marginMm: Number(p.margin_mm ?? 10),
+        });
+        builtPdfs.push(toFile(pdfBlob, `${stemOf(imgInputs[0].name)}.pdf`));
+      }
+      const combined = [...pdfInputs, ...builtPdfs];
+      if (combined.length === 1) {
+        nextFiles.push(combined[0]);
+      } else {
+        const merged = await mergePdfsInBrowser(combined);
+        nextFiles.push(toFile(merged, `${stemOf(currentFiles[0].name)}.pdf`));
+      }
+      if (imgInputs.length === 0) {
+        notes = "pdf pass-through";
+      }
+    } else if (step.operation === "organize_pdf") {
+      const rot = Number(p.rotate_deg ?? 90);
+      const validRot = ([0, 90, 180, 270].includes(rot) ? rot : 90) as 0 | 90 | 180 | 270;
+      for (const f of currentFiles) {
+        const out = await repositionPdfInBrowser(f, {
+          offsetXPt: 0,
+          offsetYPt: 0,
+          scalePercent: 100,
+          rotateDeg: validRot,
+          targetPageSize: "original",
+          orientation: "auto",
+          align: "center",
+          mirrorEvenPages: false,
+          pageRange: String(p.page_range || "all"),
+        });
+        nextFiles.push(toFile(out, `${stemOf(f.name)}_rotated.pdf`));
+      }
     } else if (step.operation === "merge_pdf") {
       const merged =
         currentFiles.length >= 2

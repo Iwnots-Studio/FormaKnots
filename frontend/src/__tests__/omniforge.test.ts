@@ -523,6 +523,16 @@ describe("Grouped Dashboard Registry & Expanded Pipeline Catalog", () => {
 
     const pipeRes = await runPipelineInBrowser([pdfFile], [
       {
+        id: "s0",
+        operation: "images_to_pdf",
+        params: { page_size: "A4" },
+      },
+      {
+        id: "s0b",
+        operation: "organize_pdf",
+        params: { rotate_deg: 90, page_range: "all" },
+      },
+      {
         id: "s1",
         operation: "page_numbers_pdf",
         params: { position: "bottom-center", start_num: 1 },
@@ -540,6 +550,7 @@ describe("Grouped Dashboard Registry & Expanded Pipeline Catalog", () => {
     ]);
     expect(pipeRes.filename).toBe("formaknot_bundle.zip");
     expect(pipeRes.engineUsed).toBe("browser-on-device-pipeline");
-    expect(pipeRes.pipelineReport?.length).toBe(3);
+    expect(pipeRes.pipelineReport?.length).toBe(5);
+    expect(pipeRes.pipelineReport?.[0].notes).toBe("pdf pass-through");
   });
 });

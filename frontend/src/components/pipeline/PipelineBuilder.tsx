@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { formatUserFriendlyError } from "@/lib/errors/humanizeError";
 import { saveExportedBlob } from "@/lib/platform/runtime";
 import {
@@ -345,6 +346,33 @@ export function PipelineBuilder() {
             : "On-Device Mode active: PDF, Image, OCR, eBook, Media & ZIP pipeline steps run directly on your device with no worker server required."}
         </div>
       )}
+
+      {preferLocalEngine &&
+        steps.some((s) => {
+          if (s.operation === "protect_pdf" || s.operation === "unlock_pdf") return true;
+          if (s.operation === "convert_document") {
+            const fmt = String(s.params?.target_format || "docx").toLowerCase();
+            return ["docx", "xlsx", "pptx"].includes(fmt);
+          }
+          return false;
+        }) && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+          >
+            <span>
+              {locale === "id"
+                ? "Salah satu langkah di atas (Kunci/Buka PDF AES-256 atau konversi DOCX/XLSX/PPTX) membutuhkan Worker PC/Docker. Hapus langkah tersebut untuk proses offline penuh, atau sambungkan Worker."
+                : "One of your selected steps (AES-256 Protect/Unlock PDF or DOCX/XLSX/PPTX conversion) requires a PC/Docker Worker. Remove that step to run offline, or connect a Worker."}
+            </span>
+            <Link
+              href="/privacy"
+              className="inline-flex min-h-[32px] shrink-0 items-center rounded-lg bg-amber-600 px-3 text-[11px] font-bold text-white hover:bg-amber-700"
+            >
+              {locale === "id" ? "Hubungkan Worker →" : "Connect Worker →"}
+            </Link>
+          </div>
+        )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: Input Files + Quick Starter Recipes + Saved Templates */}

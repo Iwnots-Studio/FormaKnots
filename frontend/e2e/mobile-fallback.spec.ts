@@ -51,12 +51,11 @@ test.describe("Mobile & Offline Worker On-Device Fallback", () => {
     await expect(page.getByText(/browser-pdf-lib/i).first()).toBeVisible({ timeout: 25_000 });
     await expect(page.locator('main [role="alert"]')).toHaveCount(0);
 
-    // 3. Multi-Step Pipeline Builder on-device fallback
+    // 3. Multi-Step Pipeline Builder on-device fallback (Default pipeline + PDF upload directly)
     await page.goto("/pipeline");
     await expect(page.getByText(/Mode On-Device aktif|On-Device Mode active/i).first()).toBeVisible();
-    await page.getByRole("button", { name: /PDF -> Nomor \+ 2-Up \+ Kompres|PDF -> Numbers \+ 2-Up \+ Compress/i }).click();
     await page.locator('input[type="file"]').first().setInputFiles({
-      name: "android_pipe.pdf",
+      name: "android_default_pipe.pdf",
       mimeType: "application/pdf",
       buffer: pdfBuf,
     });
@@ -64,6 +63,15 @@ test.describe("Mobile & Offline Worker On-Device Fallback", () => {
     await expect(page.getByRole("button", { name: /Download Output/i })).toBeVisible({
       timeout: 25_000,
     });
+    await expect(page.locator('main [role="alert"]')).toHaveCount(0);
+
+    // 3b. Booklet recipe pipeline on-device
+    await page.getByRole("button", { name: /PDF -> Nomor \+ 2-Up \+ Kompres|PDF -> Numbers \+ 2-Up \+ Compress/i }).click();
+    await page.getByRole("button", { name: /Execute Full Pipeline/i }).click();
+    await expect(page.getByRole("button", { name: /Download Output/i })).toBeVisible({
+      timeout: 25_000,
+    });
+    await expect(page.locator('main [role="alert"]')).toHaveCount(0);
 
     // 4. Server-exclusive tool shows clear layperson Privacy Worker guidance instead of failing
     await page.goto("/tools/word-to-pdf");
