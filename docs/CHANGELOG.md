@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [Unreleased]
+
+### Fixed
+- Android: bundle `@capacitor/local-notifications` and declare `POST_NOTIFICATIONS` / `SCHEDULE_EXACT_ALARM` so reminders can notify at the OS level while the app is closed (previously only in-app).
+
 ## [0.2.10] - 2026-12-07
 
 Release notes: [`releases/v0.2.10.md`](./releases/v0.2.10.md). Release workflow now publishes the GitHub Release (notes + `SHA256SUMS.txt`); Android `versionCode` bumped to 2; service-worker cache bumped to `formaknot-shell-v2`.
