@@ -41,6 +41,7 @@ export const PAPER_SIZES: PaperSize[] = [
   p("B4", 250, 353),
   p("B5", 176, 250),
   p("SRA3", 320, 450),
+  p("A3+", 320, 480, "A3+ (32×48 cm, digital print)"),
   p("SRA4", 225, 320),
   p("F4", 215, 330, "F4 / Folio"),
   pIn("Letter", 8.5, 11),

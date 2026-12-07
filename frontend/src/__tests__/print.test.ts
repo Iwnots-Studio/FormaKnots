@@ -27,6 +27,15 @@ describe("units", () => {
     expect(parseLength("alert(1)", "mm")).toBeNull();
     expect(parseLength("3 +", "mm")).toBeNull();
   });
+  it("knows A3+ (32×48 cm) used by digital print shops, and lays out cards on it", () => {
+    const { w, h } = paperDims("a3+", "landscape");
+    expect(Math.round(w)).toBe(Math.round(mm(480)));
+    expect(Math.round(h)).toBe(Math.round(mm(320)));
+    const spec: PrintSpec = { ...DEFAULT_SPEC, mode: "step", sheet: { ...DEFAULT_SPEC.sheet, size: "A3+" }, marginMm: 10, gutterXMm: 0, gutterYMm: 0, bleed: { mm: 0, generate: "none" } };
+    const plan = planJob(spec, [{ w: mm(90), h: mm(55), bleed: 0 }]);
+    expect(plan.warnings).not.toContain("overflow");
+    expect(plan.summary.slots).toBeGreaterThanOrEqual(24); // 90×55 business cards
+  });
   it("resolves paper orientation", () => {
     const a4 = paperDims("A4", "landscape");
     expect(a4.w).toBeGreaterThan(a4.h);

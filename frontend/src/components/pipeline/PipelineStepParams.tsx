@@ -181,7 +181,7 @@ export function PipelineStepParamsEditor({
           <option value="marks">Crop marks &amp; bleed</option>
         </select>
         <select value={String(p.sheet || "A4")} onChange={(e) => onUpdateParam(step.id, "sheet", e.target.value)} className={field} aria-label="Sheet size">
-          {["auto", "A3", "A4", "A5", "SRA3", "Letter", "Legal", "Tabloid"].map((s) => (
+          {["auto", "A3", "A3+", "A4", "A5", "SRA3", "Letter", "Legal", "Tabloid"].map((s) => (
             <option key={s} value={s}>
               {s === "auto" ? "Auto sheet" : s}
             </option>

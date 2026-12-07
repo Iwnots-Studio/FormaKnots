@@ -20,7 +20,7 @@
     - QR codes (Wi-Fi, contact card, WhatsApp) and barcodes (Code 128, EAN-13) as PDF, SVG or PNG.
     - Printable paper in nine rulings, including Indonesian handwriting practice.
     - Calendars, weekly planners, habit trackers and checklists, in Indonesian or English.
-- Paper sizes 3R, 4R and 5R.
+- Paper sizes 3R, 4R and 5R, plus **A3+ (32×48 cm)**, the sheet digital print shops commonly use. It is in Print Studio, the pipeline print step and every Make tool that picks a sheet.
 
 ### Fixed
 - Planner reported a false "overflow" when it rotated cells to fit more on a sheet (for example 4R prints on A4).
