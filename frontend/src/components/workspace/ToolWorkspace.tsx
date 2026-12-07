@@ -7,6 +7,9 @@ import { ExportActions } from "@/components/shared/ExportActions";
 import { StepTrail } from "./StepTrail";
 import { InputPreview } from "./InputPreview";
 import { intentForSlug } from "@/lib/tools/intents";
+import { getKit } from "@/lib/kit";
+import { KitError, defaultParams, type KitParams } from "@/lib/kit/types";
+import { KitInspector } from "@/components/kit/KitInspector";
 import { saveExportedBlob, setCachedWorkerReachable } from "@/lib/platform/runtime";
 import {
   AlertCircle,
@@ -349,6 +352,9 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
   const [copiedShareLink, setCopiedShareLink] = useState(false);
   const activeJobIdRef = useRef<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const kit = getKit(tool.slug);
+  const [kitParams, setKitParams] = useState<KitParams>(() => (kit ? defaultParams(kit) : {}));
+  const needsFiles = kit?.needsFiles !== false;
   const [centerTab, setCenterTab] = useState<"canvas" | "output">("canvas");
   const [mobilePane, setMobilePane] = useState<"files" | "canvas" | "inspector">("files");
   const [showFilesPane, setShowFilesPane] = useState(true);
@@ -513,7 +519,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
   };
 
   const runTool = async () => {
-    if (files.length === 0 || blockedByPrivacy) return;
+    if ((needsFiles && files.length === 0) || blockedByPrivacy) return;
     setProcessing(true);
     setErrorMsg(null);
     setCompareResult(null);
@@ -572,8 +578,58 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
         syncProgress(indices, { percent: info.percent, stage: info.stage })
       );
 
+    const commit = async (list: ProcessedItemResult[]) => {
+      setResults(list);
+      for (const item of list) {
+        await addHistoryEntry({
+          toolSlug: tool.slug,
+          toolTitle: tool.title[locale],
+          fileName: item.outputFilename,
+          originalBytes: item.originalBytes,
+          outputBytes: item.outputBytes,
+          executionMode: item.engineUsed.startsWith("browser") ? "browser" : "server",
+          engineUsed: item.engineUsed,
+          blob: item.outputBlob,
+        });
+      }
+    };
+
     try {
       const allIndices = files.map((_, idx) => idx);
+      if (kit) {
+        const totalIn = files.reduce((sum, f) => sum + f.size, 0);
+        syncProgress(allIndices, { percent: 8, stage: "processing" });
+        const outs = await kit.run(files, kitParams, {
+          locale,
+          onProgress: (pct) => syncProgress(allIndices, { percent: Math.max(8, Math.min(99, pct)), stage: "processing" }),
+          worker: preferLocalEngine
+            ? null
+            : async (endpoint, fd, fallbackName) => {
+                const r = await runWorkerForFiles(allIndices, endpoint, fd, fallbackName, totalIn);
+                return { blob: r.blob, filename: r.filename };
+              },
+        });
+        syncProgress(allIndices, { percent: 100, stage: "done" });
+        const stamp = Date.now();
+        await commit(
+          outs.map((o, i) => {
+            const originalBytes = o.source?.size ?? (outs.length === 1 ? totalIn : 0);
+            return {
+              id: `${stamp}_${i}`,
+              originalFile: o.source ?? files[0] ?? new File([], o.filename),
+              outputBlob: o.blob,
+              outputFilename: o.filename,
+              originalBytes,
+              outputBytes: o.blob.size,
+              savedPercent: originalBytes > o.blob.size ? Number((((originalBytes - o.blob.size) / originalBytes) * 100).toFixed(2)) : 0,
+              targetReached: null,
+              engineUsed: o.engine ?? "browser-pdf-lib",
+              textPreview: o.note,
+            };
+          })
+        );
+        return;
+      }
       // Multi-file or dual-file special flows
       if (tool.slug === "compare-pdf") {
         const fileA = files[0];
@@ -2224,21 +2280,9 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
         }
       }
 
-      setResults(outList);
-      for (const item of outList) {
-        await addHistoryEntry({
-          toolSlug: tool.slug,
-          toolTitle: tool.title[locale],
-          fileName: item.outputFilename,
-          originalBytes: item.originalBytes,
-          outputBytes: item.outputBytes,
-          executionMode: item.engineUsed.startsWith("browser") ? "browser" : "server",
-          engineUsed: item.engineUsed,
-          blob: item.outputBlob,
-        });
-      }
+      await commit(outList);
     } catch (err) {
-      const msg = formatUserFriendlyError(err, locale);
+      const msg = err instanceof KitError ? err.message : formatUserFriendlyError(err, locale);
       setErrorMsg(msg);
       const errIdx = Object.entries(progressSnapshot)
         .filter(([, st]) => st.stage !== "done")
@@ -2301,7 +2345,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key === "Enter") {
       e.preventDefault();
-      if (!(files.length === 0 || processing || blockedByPrivacy || workerMissingForServerTool)) void handleRun();
+      if (!((needsFiles && files.length === 0) || processing || blockedByPrivacy || workerMissingForServerTool)) void handleRun();
     } else if (mod && e.key.toLowerCase() === "o") {
       e.preventDefault();
       inputRef.current?.click();
@@ -2338,7 +2382,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
   const activeCenterTab = results.length > 0 || compareResult ? centerTab : "canvas";
   const totalIn = results.reduce((s, r) => s + (r.originalBytes || r.originalFile.size), 0);
   const totalOut = results.reduce((s, r) => s + r.outputBytes, 0);
-  const runDisabled = files.length === 0 || processing || blockedByPrivacy || workerMissingForServerTool;
+  const runDisabled = (needsFiles && files.length === 0) || processing || blockedByPrivacy || workerMissingForServerTool;
   const paneLabel = (key: "files" | "canvas" | "inspector") =>
     key === "files" ? (locale === "id" ? "File" : "Files") : key === "canvas" ? (locale === "id" ? "Pratinjau" : "Preview") : (locale === "id" ? "Pengaturan" : "Settings");
 
@@ -2852,6 +2896,15 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
           </div>
 
           <div className="inspector scroll-thin flex-1 space-y-4 overflow-y-auto p-3.5">
+            {kit && (
+              <KitInspector
+                kit={kit}
+                params={kitParams}
+                onChange={(key, value) => setKitParams((prev) => ({ ...prev, [key]: value }))}
+                advanced={controls.presetTab === "custom"}
+                locale={locale}
+              />
+            )}
             {/* Compress PDF / Target Size / Compress Image / Image Converter */}
             {["compress-pdf", "target-size-pdf", "compress-image", "image-converter"].includes(tool.slug) && (
               <>

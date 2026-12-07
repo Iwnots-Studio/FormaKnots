@@ -311,3 +311,12 @@ class PlanSheet(BaseModel):
 class PrintPlan(BaseModel):
     model_config = {"extra": "forbid"}
     sheets: list[PlanSheet] = Field(min_length=1, max_length=2_000)
+
+
+class RedactSearchOptions(BaseModel):
+    """Find-and-redact: literal terms plus named regex presets. Text is removed, not covered."""
+
+    model_config = {"extra": "forbid"}
+    terms: list[str] = Field(default_factory=list, max_length=200)
+    presets: list[Literal["emails", "phones", "idnums", "cards"]] = Field(default_factory=list, max_length=4)
+    fill: Literal["black", "white"] = "black"

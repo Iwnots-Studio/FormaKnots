@@ -169,9 +169,9 @@ describe("Aspect-Fitted Preview Box Sizing", () => {
 });
 
 describe("Grouped Dashboard Registry & Expanded Pipeline Catalog", () => {
-  it("groups all 46 registry tools into 8 non-empty ordered categories plus 8 popular tools", () => {
+  it("groups all 60 registry tools into 8 non-empty ordered categories plus 8 popular tools", () => {
     expect(CATEGORY_ORDER).toHaveLength(8);
-    expect(TOOLS_REGISTRY).toHaveLength(46);
+    expect(TOOLS_REGISTRY).toHaveLength(60);
     for (const cat of CATEGORY_ORDER) {
       expect(TOOLS_REGISTRY.filter((t) => t.category === cat).length).toBeGreaterThanOrEqual(4);
     }
@@ -434,11 +434,11 @@ describe("Grouped Dashboard Registry & Expanded Pipeline Catalog", () => {
     }
   });
 
-  it("exposes 38 browser/hybrid tools on mobile and leaves only 8 server-exclusive tools", () => {
+  it("exposes 51 browser/hybrid tools on mobile and leaves only 9 server-exclusive tools", () => {
     const onDeviceTools = TOOLS_REGISTRY.filter((t) => t.executionMode !== "server");
     const serverOnlyTools = TOOLS_REGISTRY.filter((t) => t.executionMode === "server");
-    expect(onDeviceTools.length).toBe(38);
-    expect(serverOnlyTools.length).toBe(8);
+    expect(onDeviceTools.length).toBe(51);
+    expect(serverOnlyTools.length).toBe(9);
     expect(serverOnlyTools.map((t) => t.slug)).toEqual([
       "word-to-pdf",
       "excel-to-pdf",
@@ -448,6 +448,7 @@ describe("Grouped Dashboard Registry & Expanded Pipeline Catalog", () => {
       "pdf-to-ppt",
       "protect-pdf",
       "unlock-pdf",
+      "redact-search-pdf",
     ]);
   });
 

@@ -20,6 +20,7 @@ from omniforge.schemas import (
     PdfUpscaleOptions,
     PdfWatermarkOptions,
     PrintPlan,
+    RedactSearchOptions,
 )
 from omniforge.services.pdf_service import (
     add_page_numbers,
@@ -40,6 +41,7 @@ from omniforge.services.pdf_service import (
     upscale_pdf,
     watermark_pdf,
 )
+from omniforge.services.prepress_service import redact_search
 from omniforge.services.print_service import render_plan
 from omniforge.services.storage import job_workspace, save_upload
 
@@ -355,6 +357,24 @@ async def render_plan_endpoint(
         out = ws / f"{src.stem}_imposed.pdf"
         render_plan(src, out, plan)
         return _binary_response(out.read_bytes(), out.name, "application/pdf")
+
+
+@router.post("/redact-search")
+async def redact_search_endpoint(
+    file: Annotated[UploadFile, File(...)],
+    options_json: Annotated[str, Form()] = "{}",
+) -> Response:
+    """Find words and sensitive patterns and remove them permanently (true redaction)."""
+    try:
+        opts = RedactSearchOptions.model_validate_json(options_json)
+    except Exception as exc:
+        raise ValidationError(f"Invalid redaction options: {exc}") from exc
+
+    with job_workspace("pdf_redact_search") as ws:
+        src = await save_upload(file, ws, "input.pdf")
+        out = ws / f"{src.stem}_redacted.pdf"
+        count = redact_search(src, out, opts)
+        return _binary_response(out.read_bytes(), out.name, "application/pdf", {"X-FormaKnot-Redactions": str(count)})
 
 
 @router.post("/reposition")
