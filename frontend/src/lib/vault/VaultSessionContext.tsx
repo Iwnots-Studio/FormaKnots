@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { onAppBackgroundChange } from "@/lib/platform/appLifecycle";
+import { clearQuickKey, openQuickKey, quickFailuresExceeded, sealQuickKey } from "@/lib/platform/quickUnlock";
 import type { AuditFinding } from "./domain/audit";
 import type { ItemDraft, ItemSummary, SecretField, VaultItem } from "./domain/types";
 import { isVaultSupported } from "./featureFlag";
@@ -51,6 +52,13 @@ interface VaultSessionValue {
   resetPasswordWithRecovery: (recoveryKey: string, newPassword: string) => Promise<void>;
   lock: () => void;
   touch: () => void;
+  /** Works while locked. */
+  quickStatus: () => Promise<{ enrolled: boolean; expired: boolean; enrolledAt?: string }>;
+  /** Master password required. Throws VaultRpcError("quick_unavailable") when this device cannot seal the key. */
+  enableQuick: (password: string) => Promise<void>;
+  disableQuick: () => Promise<void>;
+  /** Prompts for fingerprint / Windows Hello. Throws VaultRpcError("quick_unavailable") when it did not work. */
+  unlockWithQuick: (reason: string) => Promise<void>;
   upsert: (draft: ItemDraft) => Promise<ItemSummary>;
   remove: (id: string) => Promise<void>;
   markRotated: (id: string) => Promise<void>;
@@ -251,12 +259,42 @@ export function VaultSessionProvider({ children }: { children: React.ReactNode }
         guardThrottle();
         try {
           applyUnlock(await client().call("resetPasswordWithRecovery", recoveryKey, newPassword));
+          await clearQuickKey();
         } catch (err) {
           registerFailure(err);
         }
       },
       lock,
       touch,
+      quickStatus: () => client().call("quickStatus"),
+      enableQuick: async (password) => {
+        const key = await client().call("enrollQuick", password);
+        if (!(await sealQuickKey(key))) {
+          await client().call("revokeQuick");
+          throw new VaultRpcError("quick_unavailable", "This device could not set up quick unlock.");
+        }
+      },
+      disableQuick: async () => {
+        await client().call("revokeQuick");
+        await clearQuickKey();
+      },
+      unlockWithQuick: async (reason) => {
+        const revoke = async () => {
+          await client().call("revokeQuick").catch(() => undefined);
+          await clearQuickKey();
+        };
+        const key = await openQuickKey(reason);
+        if (!key) {
+          if (quickFailuresExceeded()) await revoke();
+          throw new VaultRpcError("quick_unavailable", "Quick unlock did not succeed.");
+        }
+        try {
+          applyUnlock(await client().call("unlockWithQuick", key));
+        } catch (err) {
+          if (err instanceof VaultRpcError && err.code === "quick_unavailable") await revoke();
+          throw err;
+        }
+      },
       upsert: async (draft) => {
         const s = await client().call("upsert", draft);
         await refreshLists();
@@ -273,7 +311,10 @@ export function VaultSessionProvider({ children }: { children: React.ReactNode }
       getSecret: (id, field) => client().call("getSecret", id, field),
       getItem: (id) => client().call("getItem", id),
       totp: (id) => client().call("totp", id),
-      changePassword: (proof, next) => client().call("changePassword", proof, next),
+      changePassword: async (proof, next) => {
+        await client().call("changePassword", proof, next);
+        await clearQuickKey(); // the worker revoked the quick wrap; drop the sealed key too
+      },
       rotateRecovery: (password) => client().call("rotateRecovery", password),
       exportBackup: () => client().call("exportBackup"),
       importBackup: async (text, password) => {
@@ -289,6 +330,7 @@ export function VaultSessionProvider({ children }: { children: React.ReactNode }
       exportPlain: (password, format) => client().call("exportPlain", password, format),
       destroy: async (password) => {
         await client().call("destroy", password);
+        await clearQuickKey();
         timerRef.current?.cancel();
         clientRef.current?.terminate();
         clientRef.current = null;

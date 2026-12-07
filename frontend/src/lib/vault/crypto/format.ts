@@ -15,6 +15,11 @@ export interface VaultHeader {
     password: WrappedBytes;
     recovery: WrappedBytes;
   };
+  /**
+   * Optional device-bound quick unlock (fingerprint / Windows Hello). The VK is wrapped under a random
+   * quick key that only the platform authenticator can release. Never exported in backups.
+   */
+  quick?: { wrap: WrappedBytes; enrolledAt: string };
   createdAt: string;
   updatedAt: string;
 }
@@ -68,6 +73,15 @@ export function validateHeader(raw: unknown): VaultHeader {
   if (!h.wraps || !isIso(h.createdAt) || !isIso(h.updatedAt) || !isB64(h.recoverySalt)) {
     throw new VaultCryptoError("invalid_format", "Vault header is incomplete.");
   }
+  let quick: VaultHeader["quick"];
+  const q = (h as { quick?: { wrap?: unknown; enrolledAt?: unknown } }).quick;
+  if (q && isIso(q.enrolledAt)) {
+    try {
+      quick = { wrap: validateWrap(q.wrap, "quick"), enrolledAt: q.enrolledAt };
+    } catch {
+      quick = undefined; // a damaged quick wrap only disables quick unlock
+    }
+  }
   return {
     format: VAULT_FORMAT,
     version: VAULT_VERSION,
@@ -77,9 +91,17 @@ export function validateHeader(raw: unknown): VaultHeader {
       password: validateWrap(h.wraps.password, "password"),
       recovery: validateWrap(h.wraps.recovery, "recovery"),
     },
+    ...(quick ? { quick } : {}),
     createdAt: h.createdAt,
     updatedAt: h.updatedAt,
   };
+}
+
+/** Device-bound data must never leave the device in a backup. */
+export function stripQuick(h: VaultHeader): VaultHeader {
+  const { quick: _quick, ...rest } = h;
+  void _quick;
+  return rest;
 }
 
 export function validateRecord(raw: unknown): EncryptedRecord {

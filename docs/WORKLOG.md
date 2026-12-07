@@ -260,3 +260,7 @@ This file maintains a transparent, chronological record of all research, plannin
 - **Bugs caught by live QA & fixed**: focus-trap escape; OS-notification checkbox silent; missing year on overdue; Back button left page; Navbar hamburger off-screen; CSV re-import duplicated logins; raw English validation errors; file-picker focus invisible; new Recovery Key unsaveable/uncopyable; stale-tab raw error; landmark/ARIA/contrast issues; orange CTA contrast.
 - **Verification**: Vitest 145/145 (4 time zones), tsc + eslint clean, Playwright suites qa2–qa11 pass, axe: 0 violations in new areas.
 - **Not verified**: native Windows/Android runs, Capacitor LocalNotifications, Core Web Vitals, pixel baselines.
+
+## 2026-12-07 — Vault quick unlock
+- Worker: optional `header.quick` (VK wrapped under a random quick key, 7-day expiry, revoked on password change, stripped from backups). 6 new tests.
+- Platform adapter `lib/platform/quickUnlock.ts` (Android native biometric, Windows WebAuthn PRF). Not yet verified on real devices; Windows depends on PRF support of the installed Windows Hello/WebView2.

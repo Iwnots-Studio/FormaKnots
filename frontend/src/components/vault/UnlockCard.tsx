@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { KeyRound, Lock } from "lucide-react";
+import { Fingerprint, KeyRound, Lock } from "lucide-react";
+import { quickUnlockSupport } from "@/lib/platform/quickUnlock";
 import { useVaultSession } from "@/lib/vault/VaultSessionContext";
 import { btn, Card, ErrorText, Field, inputClass, PasswordInput, Spinner, useVaultCopy, vaultErrorText } from "./ui";
 
 export function UnlockCard() {
   const c = useVaultCopy();
-  const { unlock, resetPasswordWithRecovery, throttledUntil } = useVaultSession();
+  const { unlock, unlockWithQuick, quickStatus, resetPasswordWithRecovery, throttledUntil } = useVaultSession();
+  const [quickReady, setQuickReady] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [mode, setMode] = useState<"password" | "recovery">("password");
   const [value, setValue] = useState("");
@@ -20,6 +22,36 @@ export function UnlockCard() {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, [throttledUntil]);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const [st, support] = await Promise.all([quickStatus(), quickUnlockSupport()]);
+        if (alive) setQuickReady(st.enrolled && !st.expired && support === "available");
+      } catch {
+        /* the password path always works */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [quickStatus]);
+
+  const quick = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await unlockWithQuick(c.quickPrompt);
+    } catch (err) {
+      setError(vaultErrorText(err, c));
+      const st = await quickStatus().catch(() => null);
+      if (st && (!st.enrolled || st.expired)) setQuickReady(false);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const waitSec = throttledUntil ? Math.ceil((throttledUntil - now) / 1000) : 0;
 
@@ -56,6 +88,13 @@ export function UnlockCard() {
             <p className="text-xs text-slate-600 dark:text-slate-400">{c.unlockHint}</p>
           </div>
         </div>
+
+        {mode === "password" && quickReady && (
+          <button type="button" onClick={() => void quick()} disabled={busy} className={btn.secondary}>
+            <Fingerprint className="h-4 w-4" aria-hidden="true" />
+            {c.quickUnlockButton}
+          </button>
+        )}
 
         {mode === "password" ? (
           <Field label={c.masterPassword}>

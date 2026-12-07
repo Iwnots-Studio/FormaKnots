@@ -1,13 +1,17 @@
 import { VaultCryptoError } from "../crypto/bytes";
 import { decryptRecord, encryptRecord, type EncryptedRecord, type VaultKey } from "../crypto/envelope";
-import { validateExportFile, VAULT_FORMAT, VAULT_VERSION, type Tombstone, type VaultExportFile, type VaultHeader } from "../crypto/format";
+import { stripQuick, validateExportFile, VAULT_FORMAT, VAULT_VERSION, type Tombstone, type VaultExportFile, type VaultHeader } from "../crypto/format";
 import type { KdfParams } from "../crypto/kdf";
 import { generateTotp } from "../crypto/totp";
 import {
   changeMasterPassword,
   createVault,
+  enrollQuickUnlock,
+  quickUnlockState,
+  revokeQuickUnlock,
   rotateRecoveryKey,
   unlockWithPassword,
+  unlockWithQuickKey,
   unlockWithRecoveryKey,
   verifyMasterPassword,
 } from "../core";
@@ -36,7 +40,7 @@ function loginDupKey(it: { title: string; urls: string[]; username: string; pass
 }
 
 export class VaultStateError extends Error {
-  constructor(public readonly code: "locked" | "exists" | "missing" | "not_found" | "wrong_password", message: string) {
+  constructor(public readonly code: "locked" | "exists" | "missing" | "not_found" | "wrong_password" | "quick_unavailable", message: string) {
     super(message);
     this.name = "VaultStateError";
   }
@@ -164,8 +168,9 @@ export function createVaultService(repo: VaultRepository, deps: VaultServiceDeps
     async resetPasswordWithRecovery(recoveryKey: string, newPassword: string): Promise<UnlockResult> {
       const h = await loadHeader();
       const changed = await changeMasterPassword(h, { recoveryKey }, newPassword, { kdf: deps.kdf?.(), now: now() });
-      await repo.putHeader(changed.header);
-      return loadAll(changed.header, changed.vaultKey);
+      const next = revokeQuickUnlock(changed.header, now());
+      await repo.putHeader(next);
+      return loadAll(next, changed.vaultKey);
     },
 
     lock(): void {
@@ -255,9 +260,45 @@ export function createVaultService(repo: VaultRepository, deps: VaultServiceDeps
     async changePassword(proof: { password: string } | { recoveryKey: string }, nextPassword: string): Promise<void> {
       const { header: h } = requireUnlocked();
       const changed = await changeMasterPassword(h, proof, nextPassword, { kdf: deps.kdf?.(), now: now() });
-      await repo.putHeader(changed.header);
-      header = changed.header;
+      const next = revokeQuickUnlock(changed.header, now());
+      await repo.putHeader(next);
+      header = next;
       vk = changed.vaultKey;
+    },
+
+    /** Works while locked: the unlock screen needs it to decide whether to offer the fingerprint button. */
+    async quickStatus(): Promise<{ enrolled: boolean; expired: boolean; enrolledAt?: string }> {
+      const h = await repo.getHeader();
+      return h ? quickUnlockState(h, now()) : { enrolled: false, expired: false };
+    },
+
+    /** Master password required. Returns the quick key (base64) for the platform authenticator to seal. */
+    async enrollQuick(password: string): Promise<string> {
+      const { header: h } = requireUnlocked();
+      const enrolled = await enrollQuickUnlock(h, password, { now: now() });
+      await repo.putHeader(enrolled.header);
+      header = enrolled.header;
+      return enrolled.quickKeyB64;
+    },
+
+    async unlockWithQuick(quickKeyB64: string): Promise<UnlockResult> {
+      const h = await loadHeader();
+      try {
+        return loadAll(h, await unlockWithQuickKey(h, quickKeyB64, now()));
+      } catch (err) {
+        if (err instanceof VaultCryptoError && err.code === "wrong_key") {
+          throw new VaultStateError("quick_unavailable", "Quick unlock is unavailable; use the master password.");
+        }
+        throw err;
+      }
+    },
+
+    async revokeQuick(): Promise<void> {
+      const h = await loadHeader();
+      const next = revokeQuickUnlock(h, now());
+      if (next === h) return;
+      await repo.putHeader(next);
+      if (header) header = next;
     },
 
     async rotateRecovery(password: string): Promise<string> {
@@ -276,7 +317,7 @@ export function createVaultService(repo: VaultRepository, deps: VaultServiceDeps
         version: VAULT_VERSION,
         kind: "backup",
         exportedAt: now().toISOString(),
-        header: h,
+        header: stripQuick(h),
         items: await repo.listRecords(),
         tombstones: await repo.listTombstones(),
       };

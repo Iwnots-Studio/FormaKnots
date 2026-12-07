@@ -9,7 +9,7 @@ export type VaultMethod = keyof VaultService;
 
 export const VAULT_METHODS: readonly VaultMethod[] = [
   "status", "create", "unlock", "unlockWithRecovery", "resetPasswordWithRecovery", "lock", "list", "audit", "getSecret", "getItem",
-  "totp", "upsert", "remove", "markRotated", "verifyPassword", "changePassword", "rotateRecovery",
+  "quickStatus", "enrollQuick", "unlockWithQuick", "revokeQuick", "totp", "upsert", "remove", "markRotated", "verifyPassword", "changePassword", "rotateRecovery",
   "exportBackup", "importBackup", "importCsv", "exportPlain", "destroy",
 ] as const;
 

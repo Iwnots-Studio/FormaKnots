@@ -20,6 +20,7 @@ export function vaultErrorText(err: unknown, c: VaultCopy, mode: "password" | "r
     if (err.code === "locked") return c.errLocked;
     if (err.code === "missing") return c.errMissing;
     if (err.code === "not_found") return c.errNotFound;
+    if (err.code === "quick_unavailable") return c.quickFailed;
     return err.message || c.error;
   }
   return err instanceof Error && err.message ? err.message : c.error;

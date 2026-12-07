@@ -1,4 +1,4 @@
-import { fromB64, randomBytes, toB64, VaultCryptoError } from "./crypto/bytes";
+import { fromB64, randomBytes, toB64, wipe, VaultCryptoError } from "./crypto/bytes";
 import { calibrateKdf, deriveKek, kdfAadTag, type KdfParams } from "./crypto/kdf";
 import {
   FORMAT_TAG,
@@ -158,4 +158,61 @@ export async function verifyMasterPassword(header: VaultHeader, password: string
     if (err instanceof VaultCryptoError && err.code === "wrong_key") return false;
     throw err;
   }
+}
+
+// ---- Quick unlock (fingerprint / passkey) -------------------------------------------------------
+
+const QUICK_AAD = `${FORMAT_TAG}|vk|quick`;
+const QUICK_KEY_LENGTH = 32;
+/** After this many days the master password is required again. */
+export const QUICK_MAX_AGE_DAYS = 7;
+
+async function quickKek(quickKey: Uint8Array): Promise<CryptoKey> {
+  if (quickKey.length !== QUICK_KEY_LENGTH) {
+    throw new VaultCryptoError("wrong_key", "The quick unlock key is invalid.");
+  }
+  return crypto.subtle.importKey("raw", quickKey as BufferSource, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+
+export function quickUnlockState(header: VaultHeader, now: Date): { enrolled: boolean; expired: boolean; enrolledAt?: string } {
+  if (!header.quick) return { enrolled: false, expired: false };
+  const age = now.getTime() - Date.parse(header.quick.enrolledAt);
+  return { enrolled: true, expired: !(age >= 0) || age > QUICK_MAX_AGE_DAYS * 86_400_000, enrolledAt: header.quick.enrolledAt };
+}
+
+/** Needs the master password. Returns the random quick key (base64) for the platform authenticator to seal. */
+export async function enrollQuickUnlock(
+  header: VaultHeader,
+  password: string,
+  opts: { now?: Date } = {}
+): Promise<{ header: VaultHeader; quickKeyB64: string }> {
+  const vkBytes = await openVkBytesWithPassword(header, password);
+  const quickKey = randomBytes(QUICK_KEY_LENGTH);
+  try {
+    const wrap = await wrapBytes(await quickKek(quickKey), vkBytes, QUICK_AAD);
+    const at = (opts.now ?? new Date()).toISOString();
+    return { header: { ...header, quick: { wrap, enrolledAt: at }, updatedAt: at }, quickKeyB64: toB64(quickKey) };
+  } finally {
+    wipe(vkBytes);
+    wipe(quickKey);
+  }
+}
+
+export async function unlockWithQuickKey(header: VaultHeader, quickKeyB64: string, now: Date): Promise<VaultKey> {
+  const state = quickUnlockState(header, now);
+  if (!header.quick || !state.enrolled) throw new VaultCryptoError("wrong_key", "Quick unlock is not set up.");
+  if (state.expired) throw new VaultCryptoError("wrong_key", "Quick unlock expired; use the master password.");
+  const quickKey = fromB64(quickKeyB64);
+  try {
+    return importVaultKey(await unwrapBytes(await quickKek(quickKey), header.quick.wrap, QUICK_AAD));
+  } finally {
+    wipe(quickKey);
+  }
+}
+
+export function revokeQuickUnlock(header: VaultHeader, now: Date): VaultHeader {
+  if (!header.quick) return header;
+  const { quick: _quick, ...rest } = header;
+  void _quick;
+  return { ...rest, updatedAt: now.toISOString() };
 }

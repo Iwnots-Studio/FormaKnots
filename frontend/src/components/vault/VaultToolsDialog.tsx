@@ -7,6 +7,7 @@ import { MIN_MASTER_PASSWORD_LENGTH } from "@/lib/vault/core";
 import { copySensitive } from "@/lib/platform/clipboard";
 import type { ImportReport } from "@/lib/vault/worker/vaultService";
 import { saveVaultTextFile, stamp } from "./backupFile";
+import { QuickUnlockSection } from "./QuickUnlockSection";
 import { btn, ErrorText, Field, inputClass, PasswordInput, Spinner, useVaultCopy, vaultErrorText } from "./ui";
 
 function Section({ icon: Icon, title, children }: { icon: typeof Upload; title: string; children: React.ReactNode }) {
@@ -313,6 +314,7 @@ export function VaultToolsDialog({ open, onClose }: { open: boolean; onClose: ()
               )}
             </Field>
           </div>
+          <QuickUnlockSection />
         </Section>
 
         <Section icon={ShieldAlert} title={c.dangerZone}>
