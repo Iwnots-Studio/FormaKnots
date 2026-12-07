@@ -82,7 +82,7 @@ export function ShortcutsOverlay() {
         <div className="space-y-4 px-4 py-3">
           {groups.map(([title, rows]) => (
             <section key={title}>
-              <h3 className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-fg-subtle">{title}</h3>
+              <h3 className="mb-1.5 text-[12.5px] font-semibold text-fg-subtle">{title}</h3>
               <dl className="space-y-1">
                 {rows.map(([keys, desc]) => (
                   <div key={desc} className="flex items-center justify-between gap-4 text-[12.5px]">

@@ -345,7 +345,7 @@ export function PrintStudio() {
         {/* Left: tasks, files, templates */}
         <aside className={`flex-col border-line bg-surface lg:flex lg:border-r ${mobilePane === "files" ? "flex" : "hidden"}`}>
           <div className="border-b border-line p-2">
-            <p className="px-1.5 pb-1.5 pt-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-fg-subtle">{L("Task", "Tugas")}</p>
+            <p className="px-1.5 pb-1.5 pt-1 text-[12.5px] font-semibold text-fg-subtle">{L("Task", "Tugas")}</p>
             <nav className="space-y-0.5" aria-label={L("Print tasks", "Tugas cetak")}>
               {TASKS.map((t) => {
                 const Icon = t.icon;
@@ -383,7 +383,7 @@ export function PrintStudio() {
               }}
             />
             <div className="mb-2 flex items-center justify-between">
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-fg-subtle">
+              <p className="text-[12.5px] font-semibold text-fg-subtle">
                 {L("Files", "File")} <span className="font-mono">{files.length}</span>
               </p>
               {files.length > 0 && (
@@ -428,7 +428,7 @@ export function PrintStudio() {
           </div>
 
           <div className="p-2.5">
-            <p className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-fg-subtle">{L("Templates", "Templat")}</p>
+            <p className="mb-1.5 text-[12.5px] font-semibold text-fg-subtle">{L("Templates", "Templat")}</p>
             <div className="space-y-0.5">
               {PRINT_TEMPLATES.map((tpl) => (
                 <button

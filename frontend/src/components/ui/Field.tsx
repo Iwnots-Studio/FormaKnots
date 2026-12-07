@@ -4,11 +4,11 @@ import { useId, useRef, useState, type ReactNode, type SelectHTMLAttributes } fr
 import { fmt, parseLength, type Unit } from "@/lib/print/units";
 
 const FIELD =
-  "h-8 w-full min-w-0 rounded-md border border-line bg-surface-2 px-2 text-[12.5px] text-fg transition-colors hover:border-line-strong focus:border-accent focus:outline-none";
+  "h-9 w-full min-w-0 rounded-lg border border-line bg-surface-2 px-2.5 text-[13.5px] text-fg transition-colors hover:border-line-strong focus:border-accent focus:outline-none";
 
 export function FieldLabel({ children, htmlFor, hint }: { children: ReactNode; htmlFor?: string; hint?: ReactNode }) {
   return (
-    <label htmlFor={htmlFor} className="mb-1 flex items-baseline justify-between gap-2 text-[11px] font-medium text-fg-muted">
+    <label htmlFor={htmlFor} className="mb-1.5 flex items-baseline justify-between gap-2 text-[12.5px] font-medium text-fg-muted">
       <span>{children}</span>
       {hint && <span className="font-mono text-[10.5px] text-fg-subtle">{hint}</span>}
     </label>
@@ -63,7 +63,7 @@ export function NumberField({
       <label
         htmlFor={fieldId}
         title="Drag to scrub"
-        className="mb-1 block cursor-ew-resize select-none truncate text-[11px] font-medium text-fg-muted"
+        className="mb-1.5 block cursor-ew-resize select-none truncate text-[12.5px] font-medium text-fg-muted"
         onPointerDown={(e) => {
           drag.current = { x: e.clientX, v: value };
           (e.target as HTMLElement).setPointerCapture(e.pointerId);
@@ -137,7 +137,7 @@ export function Toggle({
   hint?: string;
 }) {
   return (
-    <label className="flex min-h-8 cursor-pointer items-center justify-between gap-3 text-[12.5px] text-fg">
+    <label className="flex min-h-9 cursor-pointer items-center justify-between gap-3 text-[13.5px] text-fg">
       <span className="min-w-0">
         {label}
         {hint && <span className="block text-[11px] text-fg-subtle">{hint}</span>}
@@ -177,7 +177,7 @@ export function Segmented<T extends string>({
             title={o.title}
             onClick={() => onChange(o.value)}
             className={`flex flex-1 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-[4px] px-2 font-medium transition-colors ${
-              size === "sm" ? "h-7 text-[11.5px]" : "h-8 text-[12.5px]"
+              size === "sm" ? "h-8 text-[12.5px]" : "h-9 text-[13.5px]"
             } ${value === o.value ? "bg-surface-3 text-fg shadow-[0_0_0_1px_var(--line-strong)]" : "text-fg-muted hover:text-fg"}`}
           >
             {o.label}
@@ -201,7 +201,7 @@ export function InspectorSection({
 }) {
   return (
     <details open={defaultOpen} className="group border-b border-line">
-      <summary className="flex h-9 cursor-pointer list-none items-center justify-between gap-2 px-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-muted hover:text-fg [&::-webkit-details-marker]:hidden">
+      <summary className="flex h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 text-[13.5px] font-semibold text-fg hover:text-fg [&::-webkit-details-marker]:hidden">
         <span className="flex items-center gap-1.5">
           <svg viewBox="0 0 8 8" className="h-2 w-2 transition-transform group-open:rotate-90" aria-hidden="true">
             <path d="M2 1l4 3-4 3z" fill="currentColor" />
@@ -210,7 +210,7 @@ export function InspectorSection({
         </span>
         {aside}
       </summary>
-      <div className="space-y-3 px-3 pb-3.5">{children}</div>
+      <div className="space-y-3.5 px-4 pb-4">{children}</div>
     </details>
   );
 }

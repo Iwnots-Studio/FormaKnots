@@ -208,7 +208,7 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
       buffer: pdfBuf,
     });
 
-    await page.getByRole("button", { name: /Custom Controls|Pengaturan Custom/i }).click();
+    await page.getByRole("button", { name: /^(Advanced|Lanjutan)$/i }).click();
     await page.getByPlaceholder(/Preset name|Nama preset/i).fill("Portal < 250KB");
     await page.getByRole("button", { name: /Save Preset|Simpan Preset/i }).click();
     await expect(page.getByRole("button", { name: "Portal < 250KB", exact: true })).toBeVisible();

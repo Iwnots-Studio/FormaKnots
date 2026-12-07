@@ -138,7 +138,7 @@ export function ToolCategoryGrid() {
       aria-pressed={activeCat === key}
       aria-label={`${label} (${count})`}
       onClick={() => setActiveCat(key)}
-      className={`flex h-8 w-full shrink-0 cursor-pointer items-center justify-between gap-2 whitespace-nowrap rounded-md px-2.5 text-left text-[12.5px] transition-colors lg:w-full ${
+      className={`flex h-9 w-auto shrink-0 cursor-pointer items-center justify-between gap-2 whitespace-nowrap rounded-md px-2.5 text-left text-[12.5px] transition-colors lg:w-full ${
         activeCat === key ? "bg-surface-3 text-fg" : "text-fg-muted hover:bg-surface-2 hover:text-fg"
       }`}
     >
@@ -151,9 +151,9 @@ export function ToolCategoryGrid() {
   );
 
   return (
-    <section className="mx-auto grid max-w-[1400px] gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:px-8">
-      <nav aria-label={locale === "id" ? "Kategori tool" : "Tool categories"} className="lg:sticky lg:top-16 lg:self-start">
-        <p className="mb-2 hidden px-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-fg-subtle lg:block">
+    <section className="mx-auto grid max-w-[1400px] grid-cols-[minmax(0,1fr)] gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:px-8">
+      <nav aria-label={locale === "id" ? "Kategori tool" : "Tool categories"} className="min-w-0 lg:sticky lg:top-20 lg:self-start">
+        <p className="mb-2 hidden px-2.5 text-[12.5px] font-semibold text-fg-subtle lg:block">
           {locale === "id" ? "Kategori" : "Categories"}
         </p>
         <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 lg:mx-0 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:px-0">

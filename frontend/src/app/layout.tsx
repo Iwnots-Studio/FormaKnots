@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { AppPrefsProvider } from "@/lib/i18n/I18nProvider";
 import { StagedFilesProvider } from "@/lib/tools/StagedFilesContext";
-import { Navbar } from "@/components/layout/Navbar";
+import { MobileTabBar, Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { PwaRegistrar } from "@/components/layout/PwaRegistrar";
@@ -12,9 +12,10 @@ import { RemindersProvider } from "@/lib/reminders/RemindersProvider";
 import { RemindersHost } from "@/components/reminders/RemindersHost";
 import { UpdatePrompt } from "@/components/updates/UpdatePrompt";
 
-const inter = Inter({
+// Plus Jakarta Sans: drawn for Jakarta, friendly and legible at UI sizes.
+const inter = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "800"],
   variable: "--font-sans",
   display: "swap",
 });
@@ -77,13 +78,14 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="min-h-screen flex flex-col bg-canvas text-fg antialiased pb-[env(safe-area-inset-bottom)]">
+      <body className="min-h-screen flex flex-col bg-canvas text-fg antialiased pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-[env(safe-area-inset-bottom)]">
         <AppPrefsProvider>
           <StagedFilesProvider>
             <RemindersProvider>
             <Navbar />
             <main className="flex-1">{children}</main>
             <Footer />
+            <MobileTabBar />
             <CommandPalette />
             <ShortcutsOverlay />
             <PwaRegistrar />

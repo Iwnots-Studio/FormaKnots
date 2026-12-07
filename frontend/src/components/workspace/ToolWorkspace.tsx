@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { formatUserFriendlyError } from "@/lib/errors/humanizeError";
 import { ExportActions } from "@/components/shared/ExportActions";
+import { StepTrail } from "./StepTrail";
+import { InputPreview } from "./InputPreview";
+import { intentForSlug } from "@/lib/tools/intents";
 import { saveExportedBlob, setCachedWorkerReachable } from "@/lib/platform/runtime";
 import {
   AlertCircle,
@@ -28,7 +31,6 @@ import { useAppPrefs } from "@/lib/i18n/I18nProvider";
 import { Badge, Button, IconButton, Kbd, buttonClass } from "@/components/ui/Button";
 import { useOutputFolder } from "@/components/layout/OutputFolderChip";
 import {
-  CATEGORY_META,
   TOOLS_REGISTRY,
   type ToolDefinition,
 } from "@/lib/tools/registry";
@@ -499,7 +501,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
 
   const blockedByPrivacy = strictBrowserOnly && tool.executionMode === "server";
   const workerMissingForServerTool = !strictBrowserOnly && !workerAvailable && tool.executionMode === "server";
-  const catMeta = CATEGORY_META[tool.category];
+  const toolIntent = intentForSlug(tool.slug)?.id ?? "personal";
 
   const handleRun = async () => {
     const t0 = nowMs();
@@ -2346,12 +2348,15 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
       <div className="border-b border-line bg-surface px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${catMeta.badgeClass}`}>
-              <ToolIcon name={tool.iconName} className={`h-[18px] w-[18px] ${catMeta.iconColor}`} />
+            <span
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
+              style={{ background: `var(--tint-${toolIntent}-bg)`, color: `var(--tint-${toolIntent}-fg)` }}
+            >
+              <ToolIcon name={tool.iconName} className="h-5 w-5" />
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate text-[17px] font-semibold tracking-tight text-fg">{tool.title[locale]}</h1>
+                <h1 className="truncate text-[19px] font-bold tracking-[-0.01em] text-fg">{tool.title[locale]}</h1>
                 <Badge tone={tool.executionMode === "browser" ? "ok" : "accent"}>
                   {tool.executionMode === "server" ? (
                     <Server className="h-3 w-3" aria-hidden="true" />
@@ -2361,9 +2366,11 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
                   {tool.executionMode === "browser" ? t.badgeBrowser : tool.executionMode === "hybrid" ? t.badgeHybrid : t.badgeServer}
                 </Badge>
               </div>
-              <p className="mt-0.5 truncate text-[12.5px] text-fg-muted">{tool.shortDesc[locale]}</p>
+              <p className="mt-0.5 line-clamp-2 text-[13.5px] text-fg-muted">{tool.shortDesc[locale]}</p>
             </div>
           </div>
+
+          <StepTrail step={files.length === 0 ? 1 : results.length > 0 || compareResult ? 3 : 2} locale={locale} />
 
           <div className="flex flex-wrap items-center gap-1.5">
             {tool.supportsCustomControls && (
@@ -2472,7 +2479,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
             onChange={(e) => addIncoming(e.target.files)}
           />
           <div className="flex h-9 items-center justify-between border-b border-line px-3">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-muted">
+            <p className="text-[13px] font-semibold text-fg">
               {files.length} {locale === "id" ? "File di Antrean" : "Queued File(s)"}
             </p>
             {files.length > 0 && (
@@ -2713,12 +2720,9 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
                   )}
                 </div>
               ) : (
-                <div className="flex h-full min-h-[320px] flex-col items-center justify-center gap-2 text-center">
-                  <p className="text-[13px] text-fg-muted">
-                    {files.length} {locale === "id" ? "file siap diproses" : "file(s) ready"} ·{" "}
-                    <span className="font-mono">{formatBytes(files.reduce((s, f) => s + f.size, 0))}</span>
-                  </p>
-                  <p className="flex items-center gap-1.5 text-[12px] text-fg-subtle">
+                <div className="space-y-5 py-2">
+                  <InputPreview files={files} locale={locale} />
+                  <p className="flex flex-wrap items-center justify-center gap-1.5 text-center text-[13px] text-fg-muted">
                     {processing ? (
                       <>
                         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> {t.processingLabel}

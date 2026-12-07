@@ -2,6 +2,8 @@ import Link from "next/link";
 import { ArrowRight, Cpu, Eye, ShieldCheck, Workflow } from "lucide-react";
 import { HeroSmartDropzone } from "@/components/home/HeroSmartDropzone";
 import { ToolCategoryGrid } from "@/components/home/ToolCategoryGrid";
+import { IntentBoard } from "@/components/home/IntentBoard";
+import { AllToolsHeading } from "@/components/home/AllToolsHeading";
 import { PersonalSpaceSection } from "@/components/home/PersonalSpaceSection";
 import { TodayStrip } from "@/components/reminders/TodayStrip";
 import { JsonLd } from "@/components/seo/JsonLd";
@@ -59,7 +61,13 @@ export default function HomePage() {
       <JsonLd data={jsonLd} />
       <TodayStrip />
       <HeroSmartDropzone />
-      <ToolCategoryGrid />
+      <IntentBoard />
+      <div id="all-tools" className="border-t border-line">
+        <h2 className="mx-auto max-w-[1400px] px-4 pt-8 text-[20px] font-bold tracking-[-0.01em] text-fg sm:px-6 lg:px-8">
+          <AllToolsHeading />
+        </h2>
+        <ToolCategoryGrid />
+      </div>
       <PersonalSpaceSection />
 
       {/* Differentiators (kept for SEO), compact strip */}

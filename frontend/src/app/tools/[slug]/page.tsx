@@ -87,7 +87,7 @@ export default async function ToolDetailPage({
       <JsonLd data={breadcrumbSchema} />
       <JsonLd data={faqSchema} />
 
-      <nav aria-label="Breadcrumb" className="flex h-8 items-center gap-1.5 border-b border-line bg-canvas px-4 font-mono text-[11px] text-fg-subtle sm:px-5">
+      <nav aria-label="Breadcrumb" className="flex h-9 items-center gap-1.5 border-b border-line bg-canvas px-4 text-[12.5px] text-fg-subtle sm:px-5">
         <Link href="/" className="hover:text-fg">
           FormaKnot
         </Link>

@@ -22,25 +22,12 @@ export function HeroSmartDropzone() {
   const detected = stagedFiles.length > 0 ? detectSmartSuggestions(stagedFiles) : null;
 
   return (
-    <section className="border-b border-line bg-surface">
-      <div className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-2xl">
-            <p className="mb-3 inline-flex items-center gap-1.5 font-mono text-[11px] text-fg-subtle">
-              <ShieldCheck className="h-3.5 w-3.5 text-ok" aria-hidden="true" />
-              {locale === "id"
-                ? "Zero Paywall • Target Ukuran File • Mode Khusus Browser"
-                : "Zero Paywalls • Exact Target Size • Browser-First Privacy"}
-            </p>
-            <h1 className="text-2xl font-semibold tracking-tight text-fg sm:text-[28px] sm:leading-[1.15]">{t.heroTitle}</h1>
-            <p className="mt-2 text-[14px] leading-relaxed text-fg-muted">{t.heroSubtitle}</p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-fg-subtle">
-            <span>{locale === "id" ? "Tekan" : "Press"}</span>
-            <kbd className="rounded border border-line bg-surface-3 px-1.5 py-0.5 text-fg-muted">Ctrl K</kbd>
-            <span>{locale === "id" ? "untuk lompat ke tool mana pun" : "to jump to any tool"}</span>
-          </div>
-        </div>
+    <section className="bg-canvas">
+      <div className="mx-auto max-w-[1200px] px-4 pb-4 pt-8 sm:px-6 sm:pt-12 lg:px-8">
+        <h1 className="max-w-[22ch] text-[28px] font-bold leading-[1.12] tracking-[-0.02em] text-fg [text-wrap:balance] sm:text-[36px]">
+          {locale === "id" ? "Mau mengerjakan apa hari ini?" : "What would you like to do today?"}
+        </h1>
+        <p className="mt-3 max-w-[62ch] text-[15px] leading-relaxed text-fg-muted">{t.heroSubtitle}</p>
 
         {/* Universal Auto-Detect Dropzone */}
         <div
@@ -54,8 +41,8 @@ export function HeroSmartDropzone() {
             setDragging(false);
             handleFiles(e.dataTransfer.files);
           }}
-          className={`mt-6 flex flex-col gap-4 rounded-xl border border-dashed p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5 ${
-            dragging ? "border-accent bg-accent-soft/50" : "border-line-strong bg-canvas hover:border-accent"
+          className={`mt-7 flex flex-col gap-5 rounded-2xl border-2 border-dashed p-5 transition-colors sm:flex-row sm:items-center sm:justify-between sm:p-7 ${
+            dragging ? "border-accent bg-accent-soft" : "border-line-strong bg-surface shadow-card hover:border-accent/60"
           }`}
         >
           <input
@@ -66,33 +53,41 @@ export function HeroSmartDropzone() {
             className="sr-only"
             onChange={(e) => handleFiles(e.target.files)}
           />
-          <div className="flex min-w-0 items-center gap-3.5">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-fg-muted">
-              <FolderUp className="h-5 w-5" aria-hidden="true" />
+          <div className="flex min-w-0 items-center gap-4">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+              <FolderUp className="h-6 w-6" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <p className="text-[14px] font-medium text-fg">{t.dropzoneTitle}</p>
-              <p className="mt-0.5 truncate font-mono text-[11px] text-fg-subtle">{t.dropzoneHint}</p>
+              <p className="text-[16px] font-semibold text-fg">
+                {locale === "id" ? "Taruh file di sini, kami sarankan alat yang pas" : "Drop files here and we'll suggest the right tool"}
+              </p>
+              <p className="mt-1 text-[13px] leading-snug text-fg-subtle">{t.dropzoneHint}</p>
             </div>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-accent px-4 text-[13px] font-medium text-accent-fg transition-colors hover:bg-accent-hover"
+              className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl bg-accent px-5 text-[14px] font-semibold text-accent-fg transition-colors hover:bg-accent-hover"
             >
               <FolderUp className="h-4 w-4" aria-hidden="true" />
               {t.browseFiles}
             </button>
             <Link
               href="/pipeline"
-              className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-line bg-surface-2 px-3.5 text-[13px] font-medium text-fg hover:border-line-strong"
+              className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-line bg-surface px-4 text-[14px] font-medium text-fg transition-colors hover:border-line-strong hover:bg-surface-2"
             >
               <Workflow className="h-4 w-4" aria-hidden="true" />
               {t.sendToPipeline}
             </Link>
           </div>
         </div>
+        <p className="mt-3 flex items-center gap-1.5 text-[12.5px] text-fg-subtle">
+          <ShieldCheck className="h-3.5 w-3.5 text-ok" aria-hidden="true" />
+          {locale === "id"
+            ? "File diproses di perangkat Anda kecuali Anda memilih worker. Tanpa akun, tanpa batas harian."
+            : "Files are processed on your device unless you choose the worker. No account, no daily limits."}
+        </p>
 
         {/* Smart Auto-Detected Recommendations */}
         {detected && (
