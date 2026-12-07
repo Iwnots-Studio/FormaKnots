@@ -6,7 +6,12 @@ import { SyncError, type Transport } from "./types";
  */
 
 const GATHER_TIMEOUT_MS = 5_000;
-const CONNECT_TIMEOUT_MS = 30_000;
+/**
+ * How long a pairing code stays usable. The timer covers the whole manual exchange (scan, read the reply, type or
+ * scan it back), not just the network handshake, so it must be generous. A genuinely unreachable peer fails much
+ * sooner through the ICE "failed" state below.
+ */
+export const PAIRING_WINDOW_MS = 10 * 60_000;
 const HIGH_WATER = 1 << 20;
 
 export interface PeerHandle {
@@ -88,12 +93,12 @@ function wrapChannel(ch: RTCDataChannel, pc: RTCPeerConnection): Transport {
   };
 }
 
-function openedPromise(pc: RTCPeerConnection, getChannel: () => Promise<RTCDataChannel>): Promise<Transport> {
+export function openedPromise(pc: RTCPeerConnection, getChannel: () => Promise<RTCDataChannel>, windowMs = PAIRING_WINDOW_MS): Promise<Transport> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      reject(new SyncError("closed", "Could not connect. Make sure both devices are on the same Wi-Fi and it allows devices to talk to each other."));
+      reject(new SyncError("expired", "The pairing code expired. Start again."));
       try { pc.close(); } catch { /* ignore */ }
-    }, CONNECT_TIMEOUT_MS);
+    }, windowMs);
     void getChannel().then((ch) => {
       const ready = () => {
         clearTimeout(timer);

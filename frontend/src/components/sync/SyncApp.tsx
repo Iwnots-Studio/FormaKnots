@@ -1,15 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, Check, ClipboardPaste, Copy, Link2, Loader2, ScanLine, ShieldCheck, X } from "lucide-react";
+import { Camera, Check, ClipboardPaste, Copy, Link2, Loader2, RefreshCw, ScanLine, ShieldCheck, X } from "lucide-react";
 import { useAppPrefs } from "@/lib/i18n/I18nProvider";
 import { acquireCamera, stopCamera } from "@/lib/sync/camera";
+import { getPlatformKind } from "@/lib/platform/runtime";
 import { syncCopy } from "@/lib/sync/copy";
 import { randomBytes } from "@/lib/vault/crypto/bytes";
 import { availableDomains, runPairedSync, secureLink, type SecuredLink } from "@/lib/sync/session";
 import { decodeAnswer, decodeOffer, encodeAnswer, encodeOffer } from "@/lib/sync/signaling";
 import { createHost, createJoiner, isWebRtcAvailable, type PeerHandle } from "@/lib/sync/webrtc";
 import { SyncError, type SyncDomain, type SyncReport } from "@/lib/sync/types";
+import { CameraPicker } from "./CameraPicker";
 import { QrCode } from "./QrCode";
 import { QrScanner } from "./QrScanner";
 import { SyncReportView } from "./SyncReportView";
@@ -26,6 +28,9 @@ type Stage =
   | "syncing"
   | "done";
 
+const HOST_SCAN_PREFIXES = ["FK4.", "FK2."] as const; // the host reads the reply code
+const JOIN_SCAN_PREFIXES = ["FK3.", "FK1."] as const; // the joiner reads the first code
+
 const BTN = "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60";
 const PRIMARY = `${BTN} bg-blue-600 text-white hover:bg-blue-700 focus-visible:outline-blue-600`;
 const SECONDARY = `${BTN} border border-slate-300 text-slate-800 hover:bg-slate-50 focus-visible:outline-blue-600 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800`;
@@ -37,11 +42,13 @@ export function SyncApp() {
   // Same on server and first client render (no vault); the real list is read after mount to avoid a hydration mismatch.
   const [available, setAvailable] = useState<SyncDomain[]>(["reminders", "settings", "history"]);
   const [selected, setSelected] = useState<SyncDomain[]>(["reminders", "settings"]);
+  const [phoneLike, setPhoneLike] = useState(false);
   useEffect(() => {
     queueMicrotask(() => {
       const list = availableDomains();
       setAvailable(list);
       setSelected(list.filter((d) => d !== "history"));
+      setPhoneLike(getPlatformKind() === "capacitor" || (typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches));
     });
   }, []);
   const [stage, setStage] = useState<Stage>("choose");
@@ -52,6 +59,8 @@ export function SyncApp() {
   const [paste, setPaste] = useState("");
   const [scanning, setScanning] = useState(false);
   const [stream, setStream] = useState<MediaStream | null>(null);
+  const [cameraAsked, setCameraAsked] = useState(false);
+  const [cameraBusy, setCameraBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [progress, setProgress] = useState("");
   const [report, setReport] = useState<SyncReport | null>(null);
@@ -88,6 +97,8 @@ export function SyncApp() {
     setPaste("");
     setScanning(false);
     setStream(null);
+    setCameraAsked(false);
+    setCameraBusy(false);
     setProgress("");
     setReport(null);
   }, [teardown]);
@@ -96,11 +107,13 @@ export function SyncApp() {
     (e: unknown) => {
       teardown();
       const k = e instanceof SyncError ? e.code : "generic";
-      setError(k === "closed" ? c.errors.connect : k === "integrity" ? c.errors.integrity : k === "protocol" ? c.errors.protocol : k === "version" ? c.errors.version : c.errors.generic);
+      setError(k === "expired" ? c.errors.expired : k === "closed" ? c.errors.connect : k === "integrity" ? c.errors.integrity : k === "protocol" ? c.errors.protocol : k === "version" ? c.errors.version : c.errors.generic);
       setStage("choose");
       setRole(null);
       setScanning(false);
       setStream(null);
+      setCameraAsked(false);
+      setCameraBusy(false);
     },
     [c, teardown]
   );
@@ -118,6 +131,21 @@ export function SyncApp() {
     []
   );
 
+  /** Turns the camera on (or switches device) and starts scanning. Never called without a user action or a phone joiner. */
+  const enableCamera = async (deviceId?: string) => {
+    const attempt = runRef.current;
+    setCameraBusy(true);
+    setCameraAsked(true);
+    const cam = await acquireCamera(deviceId);
+    if (attempt !== runRef.current) return stopCamera(cam);
+    setCameraBusy(false);
+    if (!cam) return; // denied or unavailable: the text code still works (and a failed switch keeps the old stream)
+    stopCamera(streamRef.current);
+    streamRef.current = cam;
+    setStream(cam);
+    setScanning(true);
+  };
+
   const begin = async (r: "host" | "joiner") => {
     setError(null);
     if (!isWebRtcAvailable()) return setError(c.errors.webrtc);
@@ -125,14 +153,10 @@ export function SyncApp() {
     const attempt = ++runRef.current;
     setRole(r);
     setStage("preparing");
-    const cam = await acquireCamera();
-    if (attempt !== runRef.current) return stopCamera(cam);
-    streamRef.current = cam;
-    setStream(cam);
     try {
       if (r === "joiner") {
         setStage("joinScan");
-        setScanning(Boolean(cam));
+        if (phoneLike) void enableCamera(); // phones scan by default; laptops start with the paste box and a camera button
         return;
       }
       const secret = randomBytes(32);
@@ -220,6 +244,16 @@ export function SyncApp() {
     }
   };
 
+  const regenerate = () => {
+    teardown();
+    setCode("");
+    setPaste("");
+    setScanning(false);
+    setStream(null);
+    setCameraAsked(false);
+    void begin("host");
+  };
+
   const busy = stage === "preparing" || stage === "connecting" || stage === "syncing";
   const showCodeInput = (stage === "hostOffer" && role === "host") || stage === "joinScan";
 
@@ -248,18 +282,20 @@ export function SyncApp() {
           <SyncScope locale={locale} available={available} selected={selected} onChange={setSelected} />
           <div className="grid gap-3 sm:grid-cols-2">
             <div className={CARD}>
-              <button type="button" className={`${PRIMARY} w-full`} onClick={() => void begin("host")}>
+              <button type="button" className={`${phoneLike ? SECONDARY : PRIMARY} w-full`} onClick={() => void begin("host")}>
                 <ScanLine className="h-4 w-4" aria-hidden="true" />
                 {c.hostBtn}
               </button>
               <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">{c.hostHint}</p>
+              {!phoneLike ? <p className="mt-1 text-xs font-semibold text-blue-700 dark:text-blue-300">{c.recommendedPc}</p> : null}
             </div>
             <div className={CARD}>
-              <button type="button" className={`${SECONDARY} w-full`} onClick={() => void begin("joiner")}>
+              <button type="button" className={`${phoneLike ? PRIMARY : SECONDARY} w-full`} onClick={() => void begin("joiner")}>
                 <Camera className="h-4 w-4" aria-hidden="true" />
                 {c.joinBtn}
               </button>
               <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">{c.joinHint}</p>
+              {phoneLike ? <p className="mt-1 text-xs font-semibold text-blue-700 dark:text-blue-300">{c.recommendedPhone}</p> : null}
             </div>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">{c.limits}</p>
@@ -282,10 +318,19 @@ export function SyncApp() {
             {c.codeLabel}
             <textarea readOnly value={code} rows={3} onFocus={(e) => e.currentTarget.select()} className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 p-2 font-mono text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200" />
           </label>
-          <button type="button" className={SECONDARY} onClick={() => void copy()}>
-            {copied ? <Check className="h-4 w-4 text-emerald-600" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
-            {copied ? c.copied : c.copy}
-          </button>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className={SECONDARY} onClick={() => void copy()}>
+              {copied ? <Check className="h-4 w-4 text-emerald-600" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+              {copied ? c.copied : c.copy}
+            </button>
+            {stage === "hostOffer" ? (
+              <button type="button" className={SECONDARY} onClick={regenerate}>
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                {c.regenerate}
+              </button>
+            ) : null}
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{c.expiresNote}</p>
           {stage === "joinAnswer" ? (
             <p role="status" className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
               <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -298,19 +343,31 @@ export function SyncApp() {
       {showCodeInput ? (
         <section className={`${CARD} space-y-3`}>
           <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">{stage === "joinScan" ? c.joinBtn : c.step2Title}</h2>
+          <p className="text-xs text-slate-600 dark:text-slate-400">{stage === "joinScan" ? c.joinStartHint : c.hostReplyHint}</p>
           {stream ? (
             <>
               <p className="text-xs text-slate-600 dark:text-slate-400">{c.cameraNote}</p>
               {scanning ? (
-                <QrScanner stream={stream} prefix={role === "host" ? "FK2." : "FK1."} onCode={onCodeText} label={c.scan} />
+                <QrScanner stream={stream} prefixes={role === "host" ? HOST_SCAN_PREFIXES : JOIN_SCAN_PREFIXES} onCode={onCodeText} label={c.scan} />
               ) : null}
-              <button type="button" className={SECONDARY} onClick={() => setScanning((s) => !s)}>
+              <CameraPicker stream={stream} label={c.cameraPick} disabled={cameraBusy} onPick={(id) => void enableCamera(id)} />
+              <button type="button" className={SECONDARY} onClick={() => setScanning((v) => !v)}>
                 <Camera className="h-4 w-4" aria-hidden="true" />
                 {scanning ? c.stopScan : c.scan}
               </button>
             </>
           ) : (
-            <p className="text-sm text-amber-800 dark:text-amber-300">{c.cameraDenied}</p>
+            <>
+              <button type="button" className={SECONDARY} onClick={() => void enableCamera()} disabled={cameraBusy}>
+                {cameraBusy ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Camera className="h-4 w-4" aria-hidden="true" />}
+                {c.startCamera}
+              </button>
+              {cameraAsked && !cameraBusy ? (
+                <p role="alert" className="text-sm text-amber-800 dark:text-amber-300">
+                  {c.cameraDenied}
+                </p>
+              ) : null}
+            </>
           )}
           <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
             {c.pasteLabel}

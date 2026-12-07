@@ -10,6 +10,13 @@
 - **Update-compatibility guards (tests)**: all manifests share one version; Android `versionCode` ≥ 3; `id.iwnots.formaknot` identity unchanged; Tauri CSP allows only `api.github.com` externally; golden schema-v1 IndexedDB fixtures (history, reminders, vault, sync) must still open; vault/sync/reminders must not import the update feature; only `githubReleases.ts` may call `fetch`.
 - Tests: 50 new Vitest cases (225 total) + `e2e/updates.spec.ts` (6, GitHub mocked, asserts zero requests before the button) + Rust unit tests for the URL allow-list.
 
+- **Sync pairing, easier on the user** (ADR-005 addendum, [`sync/ARCHITECTURE_SYNC.md`](./sync/ARCHITECTURE_SYNC.md) section 5):
+  - Pairing codes are ~3.5x shorter: new compact `FK3.` (offer, ~170 chars) and `FK4.` (reply, ~120 chars) replace the ~600-char deflated-SDP codes. Old `FK1.`/`FK2.` codes can still be read.
+  - The pairing window is 10 minutes (was 30 seconds counted from the first QR, which also had to cover both scans). A separate "code expired" message; real network failures still fail fast.
+  - The camera is on demand: the device that shows the QR never opens it; phones scan with it automatically, laptops start it with a button and get a camera picker when several exist. Permission wait raised from 10 to 60 s and no longer blocks pasting.
+  - Laptop/PC flow no longer needs scanning back: paste the short reply code (webcam scan stays optional). Still serverless; a true single-scan flow would need a relay or a local listener and was rejected (ADR-005 addendum).
+  - Tests: compact-code round trips with real Chromium SDP, tamper/injection/mutation checks, pairing-window fake-timer tests, real two-context WebRTC e2e (3 tests incl. camera-on-demand + picker).
+
 ### Notes
 - v0.3.0 has no update checker; users on v0.3.0 install the next release once manually.
 - Verified signing continuity: APKs of v0.2.9, v0.2.10 and v0.3.0 carry the same certificate (SHA-256 `52:FA:0F:A7:…:EE:05:13`), so in-place Android updates work as long as the keystore secrets stay unchanged.

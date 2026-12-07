@@ -9,7 +9,7 @@ Tidak. Data berpindah langsung antara dua perangkat di WiFi yang sama. Tidak ada
 Brankas dikirim sebagai *ciphertext* saja. Kunci dan isi tidak pernah keluar dari perangkat. Detail dan batasannya: [KEAMANAN.md](./KEAMANAN.md). Fitur ini belum diaudit pihak independen.
 
 **Harus pakai kamera?**
-Tidak wajib: kode bisa disalin dan ditempel. Namun kamera sebaiknya diizinkan karena browser sering menyamarkan alamat jaringan lokal bila kamera tidak aktif, sehingga koneksi lebih sulit terbentuk.
+Tidak wajib. Perangkat yang menampilkan QR tidak memakai kamera sama sekali; kode balasan bisa disalin dan ditempel. Kamera hanya menyala saat kamu memintanya (di HP otomatis saat memilih memindai). Catatan: browser menyamarkan alamat jaringan lokal sebagai nama `*.local` bila kamera tidak aktif; selama salah satu perangkat (biasanya HP yang memindai) memegang kamera, koneksi tetap biasanya terbentuk. Jika dua laptop tanpa kamera gagal tersambung, nyalakan kamera di salah satunya.
 
 **Bisa lewat internet / beda jaringan?**
 Tidak. Kedua perangkat harus bisa saling menjangkau di jaringan lokal yang sama.

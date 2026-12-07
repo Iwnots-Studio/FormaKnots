@@ -291,3 +291,11 @@ This file maintains a transparent, chronological record of all research, plannin
 - **Verified**: Vitest 225/225, tsc + eslint clean, production build OK (`/updates` prerendered), Playwright `e2e/updates.spec.ts` 6/6 (GitHub mocked), Rust URL tests 2/2 (extracted), mutation checks (each guard fails when its rule is broken), screenshots reviewed (desktop light, 375 px dark).
 - **Not verified**: full Rust/Java compile, real devices, CSP inside a real Tauri WebView, behaviour against real GitHub from a packaged app. Playwright needed a temporary config pointing at the preinstalled Chromium (not committed).
 
+## 2026-12-07 — Sync pairing UX (shorter codes, 10-min window, optional camera)
+- **User feedback**: code too long; pairing window too short; no camera picker on desktop; wanted a WhatsApp-Web-like single scan, with two-way scanning kept for phone-to-phone.
+- **Findings** (read the code, measured in Chromium): SDP is ~590 chars, mostly random, so deflate saved little; the 30 s `CONNECT_TIMEOUT` started when the first QR was created and had to cover both scans; the camera always requested `facingMode: environment` for both roles.
+- **Decision** (asked the user): stay serverless. A true one-scan flow needs a return path (relay server or local LAN listener); both rejected. Instead: compact codes + paste-the-short-reply on desktop, camera optional.
+- **Built**: `compactSdp.ts`, FK3/FK4 in `signaling.ts` (FK1/FK2 still readable), `PAIRING_WINDOW_MS` + `expired`, `camera.ts` on demand + `listCameras`, `CameraPicker`, SyncApp flow/copy (id/en), docs/sync updated.
+- **Verified**: Vitest 33 sync tests (mutation check on the credential charset filter fails as it should), tsc + lint clean, Playwright `e2e/sync.spec.ts` 3/3 against a production build (real DataChannel between two Chrome contexts; getUserMedia count is 0 until the button is pressed; picker switches between two fake cameras).
+- **Not verified**: real LAN with an Android phone and a Windows PC (mDNS name from a camera-less host), two camera-less laptops, Firefox/Safari SDP reconstruction, WebView2/Android camera picker labels.
+

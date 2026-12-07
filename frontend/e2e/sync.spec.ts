@@ -74,18 +74,20 @@ test("two devices pair by text code, confirm the check number, and merge reminde
   // Host (A) shows code 1.
   await A.getByRole("button", { name: /Tampilkan kode|Show a code/i }).click();
   const offer = await A.locator("textarea[readonly]").inputValue();
-  expect(offer.startsWith("FK1.")).toBe(true);
+  expect(offer.startsWith("FK3.")).toBe(true);
+  expect(offer.length).toBeLessThan(400); // old format: ~600 characters
 
   // Joiner (B) pastes code 1 and gets code 2.
   await B.getByRole("button", { name: /Pindai kode|Scan a code/i }).click();
-  await B.getByPlaceholder(/FK1/).fill(offer);
+  await B.getByPlaceholder(/FK3/).fill(offer);
   await B.getByRole("button", { name: /Pakai kode|Use this code/i }).click();
   await expect(B.locator("textarea[readonly]")).toBeVisible({ timeout: 20_000 });
   const answer = await B.locator("textarea[readonly]").inputValue();
-  expect(answer.startsWith("FK2.")).toBe(true);
+  expect(answer.startsWith("FK4.")).toBe(true);
+  expect(answer.length).toBeLessThan(300);
 
   // Host pastes code 2.
-  await A.getByPlaceholder(/FK1/).fill(answer);
+  await A.getByPlaceholder(/FK3/).fill(answer);
   await A.getByRole("button", { name: /Pakai kode|Use this code/i }).click();
 
   // Both show the same 6-digit check number.
@@ -116,8 +118,50 @@ test("a code from a different pairing is refused", async () => {
   const page = await (await browser.newContext()).newPage();
   await page.goto(`${BASE}/sync`);
   await page.getByRole("button", { name: /Pindai kode|Scan a code/i }).click();
-  await page.getByPlaceholder(/FK1/).fill("FK1.bukan-kode-asli");
+  await page.getByPlaceholder(/FK3/).fill("FK3.bukan-kode-asli");
   await page.getByRole("button", { name: /Pakai kode|Use this code/i }).click();
   await expect(page.getByText(/Kode tidak valid|invalid or not from FormaKnot/i)).toBeVisible();
+  await browser.close();
+});
+
+test("the first device needs no camera, and the camera (with a picker) is only started on request", async () => {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH || "/usr/bin/google-chrome",
+    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream=device-count=2", "--no-sandbox"],
+  });
+  const page = await (await browser.newContext()).newPage();
+  await page.addInitScript(() => {
+    const w = window as unknown as { __gum: number };
+    w.__gum = 0;
+    const md = navigator.mediaDevices;
+    const orig = md.getUserMedia.bind(md);
+    md.getUserMedia = (c) => {
+      w.__gum += 1;
+      return orig(c);
+    };
+  });
+  const gum = () => page.evaluate(() => (window as unknown as { __gum: number }).__gum);
+
+  await page.goto(`${BASE}/sync`);
+  await page.getByRole("button", { name: /Tampilkan kode|Show a code/i }).click();
+  await expect(page.locator("textarea[readonly]")).toBeVisible({ timeout: 20_000 });
+  // Showing the QR must not touch the camera, and the code must stay valid well past the old 30 s.
+  expect(await gum()).toBe(0);
+  await expect(page.getByText(/berlaku sekitar 10 menit|valid for about 10 minutes/i)).toBeVisible();
+
+  // Camera on demand; with two cameras a picker appears and switching keeps scanning.
+  await page.getByRole("button", { name: /Nyalakan kamera|Turn on the camera/i }).click();
+  await expect(page.locator("video")).toBeVisible({ timeout: 10_000 });
+  expect(await gum()).toBe(1);
+  const picker = page.getByRole("combobox");
+  await expect(picker).toBeVisible();
+  const options = await picker.locator("option").count();
+  expect(options).toBeGreaterThanOrEqual(2);
+  const current = await picker.inputValue();
+  const other = await picker.locator("option").evaluateAll((els, cur) => (els as HTMLOptionElement[]).map((o) => o.value).find((v) => v !== cur), current);
+  await picker.selectOption(other!);
+  await expect.poll(gum).toBe(2);
+  await expect(page.locator("video")).toBeVisible();
+  await expect(picker).toHaveValue(other!);
   await browser.close();
 });

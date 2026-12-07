@@ -9,16 +9,16 @@ type DetectorCtor = new (opts: { formats: string[] }) => DetectorLike;
 
 /**
  * Scans QR codes from an already-open camera stream. Uses the native BarcodeDetector where the WebView has it and
- * falls back to the bundled jsQR otherwise (no CDN). Calls `onCode` once per distinct text starting with `prefix`.
+ * falls back to the bundled jsQR otherwise (no CDN). Calls `onCode` once per distinct text starting with one of `prefixes`.
  */
 export function QrScanner({
   stream,
-  prefix,
+  prefixes,
   onCode,
   label,
 }: {
   stream: MediaStream;
-  prefix: string;
+  prefixes: readonly string[];
   onCode: (text: string) => void;
   label: string;
 }) {
@@ -45,7 +45,7 @@ export function QrScanner({
     let busy = false;
 
     const emit = (text: string) => {
-      if (!text.startsWith(prefix) || handled.current.has(text)) return;
+      if (!prefixes.some((p) => text.startsWith(p)) || handled.current.has(text)) return;
       handled.current.add(text);
       onCodeRef.current(text);
     };
@@ -83,7 +83,7 @@ export function QrScanner({
       window.clearInterval(timer);
       video.srcObject = null;
     };
-  }, [stream, prefix]);
+  }, [stream, prefixes]);
 
   return (
     <video
