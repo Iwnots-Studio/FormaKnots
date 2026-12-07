@@ -36,6 +36,7 @@ public class MainActivity extends BridgeActivity {
 
     private final ArrayList<JSONObject> pendingSharedFiles = new ArrayList<>();
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
+    private ApkUpdater apkUpdater;
 
     private ActivityResultLauncher<Intent> createDocumentLauncher;
     private ActivityResultLauncher<Intent> pickFolderLauncher;
@@ -94,6 +95,7 @@ public class MainActivity extends BridgeActivity {
 
         super.onCreate(savedInstanceState);
         if (this.bridge != null && this.bridge.getWebView() != null) {
+            apkUpdater = new ApkUpdater(this);
             this.bridge.getWebView().addJavascriptInterface(new SharedFilesBridge(), "FormaKnotAndroid");
         }
         handleIncomingIntent(getIntent());
@@ -365,6 +367,23 @@ public class MainActivity extends BridgeActivity {
             } catch (Exception ignored) {
                 return false;
             }
+        }
+
+        /** ADR-007: downloads the signed release APK (URL validated natively) and opens the system installer. */
+        @JavascriptInterface
+        public boolean startApkUpdate(String url) {
+            return apkUpdater != null && apkUpdater.start(url);
+        }
+
+        @JavascriptInterface
+        public String getApkUpdateStatusJson() {
+            return apkUpdater == null ? "{\"phase\":\"idle\",\"downloaded\":0,\"total\":0,\"error\":null}" : apkUpdater.statusJson();
+        }
+
+        /** Re-opens the installer for an already verified APK (after granting "install unknown apps"). */
+        @JavascriptInterface
+        public boolean installDownloadedApk() {
+            return apkUpdater != null && apkUpdater.install();
         }
 
         @JavascriptInterface

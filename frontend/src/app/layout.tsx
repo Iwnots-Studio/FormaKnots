@@ -9,6 +9,7 @@ import { CommandPalette } from "@/components/layout/CommandPalette";
 import { PwaRegistrar } from "@/components/layout/PwaRegistrar";
 import { RemindersProvider } from "@/lib/reminders/RemindersProvider";
 import { RemindersHost } from "@/components/reminders/RemindersHost";
+import { UpdatePrompt } from "@/components/updates/UpdatePrompt";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -77,6 +78,7 @@ export default function RootLayout({
             <CommandPalette />
             <PwaRegistrar />
             <RemindersHost />
+            <UpdatePrompt />
             </RemindersProvider>
           </StagedFilesProvider>
         </AppPrefsProvider>

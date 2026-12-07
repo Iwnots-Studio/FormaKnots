@@ -9,6 +9,10 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{Manager, RunEvent, State};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_updater::UpdaterExt;
+
+mod app_update;
+use app_update::{Phase, Progress, UpdateState};
 
 struct SidecarState {
     child: Mutex<Option<Child>>,
@@ -304,6 +308,126 @@ fn shutdown_sidecar(app: &tauri::AppHandle) {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// In-app update install (ADR-007). The webview only asks for "install version X"; the download is
+// done natively and the signature is verified against the public key embedded at build time
+// (`plugins.updater.pubkey`), so a tampered release asset cannot be installed.
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Serialize)]
+struct UpdateSupport {
+    supported: bool,
+    /// One of the `app_update::ERR_*` codes when `supported` is false.
+    reason: Option<&'static str>,
+}
+
+fn updater_pubkey(app: &tauri::AppHandle) -> String {
+    app.config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|v| v.get("pubkey"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string()
+}
+
+/// Linux can only replace an AppImage in place; a `.deb` install is owned by the package manager.
+fn install_kind_supported() -> bool {
+    if cfg!(target_os = "linux") {
+        return std::env::var_os("APPIMAGE").is_some();
+    }
+    true
+}
+
+fn update_support(app: &tauri::AppHandle) -> UpdateSupport {
+    if !app_update::pubkey_configured(&updater_pubkey(app)) {
+        return UpdateSupport { supported: false, reason: Some(app_update::ERR_NOT_CONFIGURED) };
+    }
+    if !install_kind_supported() {
+        return UpdateSupport { supported: false, reason: Some(app_update::ERR_UNSUPPORTED_INSTALL) };
+    }
+    UpdateSupport { supported: true, reason: None }
+}
+
+#[tauri::command]
+fn app_update_support(app: tauri::AppHandle) -> UpdateSupport {
+    update_support(&app)
+}
+
+#[tauri::command]
+fn app_update_progress(state: State<'_, UpdateState>) -> Progress {
+    state.snapshot()
+}
+
+/// Re-starts the worker after a failed install attempt (it was stopped to release file locks).
+fn respawn_sidecar(app: &tauri::AppHandle) {
+    let state = app.state::<SidecarState>();
+    let Some(dir) = state.port_file.parent() else { return };
+    let (child, port, _) = spawn_sidecar(dir, &state.ipc_token);
+    *state.child.lock().unwrap_or_else(|e| e.into_inner()) = child;
+    *state.port.lock().unwrap_or_else(|e| e.into_inner()) = port;
+}
+
+async fn run_update(app: &tauri::AppHandle, state: &UpdateState, expected_version: &str) -> Result<(), &'static str> {
+    let support = update_support(app);
+    if !support.supported {
+        return Err(support.reason.unwrap_or(app_update::ERR_FAILED));
+    }
+
+    let updater = app
+        .updater_builder()
+        .timeout(Duration::from_secs(900))
+        .build()
+        .map_err(|e| app_update::classify_error(&e.to_string()))?;
+
+    let update = match updater.check().await {
+        Ok(Some(u)) => u,
+        Ok(None) => return Err(app_update::ERR_NO_UPDATE),
+        Err(e) => return Err(app_update::classify_error(&e.to_string())),
+    };
+    // The frontend asked for a specific version; never install a different one silently.
+    if !app_update::version_matches(expected_version, &update.version) {
+        return Err(app_update::ERR_VERSION_MISMATCH);
+    }
+
+    let bytes = update
+        .download(|chunk, total| state.add_chunk(chunk as u64, total), || {})
+        .await
+        .map_err(|e| app_update::classify_error(&e.to_string()))?;
+
+    state.set_phase(Phase::Installing);
+    // The worker executable lives in the install directory; Windows cannot replace a running file.
+    shutdown_sidecar(app);
+    if let Err(e) = update.install(bytes) {
+        let handle = app.clone();
+        let _ = tauri::async_runtime::spawn_blocking(move || respawn_sidecar(&handle)).await;
+        return Err(app_update::classify_error(&e.to_string()));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn install_app_update(
+    app: tauri::AppHandle,
+    state: State<'_, UpdateState>,
+    expected_version: String,
+) -> Result<(), String> {
+    if !state.try_begin() {
+        return Err(app_update::ERR_BUSY.to_string());
+    }
+    match run_update(&app, &state, &expected_version).await {
+        Ok(()) => {
+            // Windows exits inside `install`; elsewhere the new version starts after a restart.
+            app.restart()
+        }
+        Err(code) => {
+            state.fail(code);
+            Err(code.to_string())
+        }
+    }
+}
+
 fn main() {
     let launch_files: Vec<PathBuf> = std::env::args_os()
         .skip(1)
@@ -313,6 +437,8 @@ fn main() {
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(UpdateState::default())
         .setup(move |app| {
             let data_dir = app
                 .path()
@@ -336,7 +462,10 @@ fn main() {
             get_worker_endpoint,
             take_launch_files,
             save_exported_file,
-            open_release_url
+            open_release_url,
+            app_update_support,
+            app_update_progress,
+            install_app_update
         ])
         .build(tauri::generate_context!())
         .expect("error building FormaKnot Desktop application");

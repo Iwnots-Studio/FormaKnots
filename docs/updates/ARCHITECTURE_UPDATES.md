@@ -1,7 +1,9 @@
 # Arsitektur: Kompatibilitas Update & Cek Pembaruan (GitHub Releases) — FormaKnot
 
-> Status: **Accepted** · Tanggal: 2026-12-07 · ADR-006 · Cakupan: `frontend/`, `apps/desktop/src-tauri/` (1 perintah + CSP), `apps/mobile/` (1 method bridge). Backend Python **tidak** disentuh.
+> Status: **Accepted; D2 dan D3 diubah oleh [ADR-007](./ARCHITECTURE_UPDATER.md) (v0.3.1)** · Tanggal: 2026-12-07 · ADR-006 · Cakupan: `frontend/`, `apps/desktop/src-tauri/` (1 perintah + CSP), `apps/mobile/` (1 method bridge). Backend Python **tidak** disentuh.
 > Permintaan: aplikasi harus kompatibel untuk di-update, dan punya pengecekan update di dalam aplikasi yang terhubung ke GitHub. **Koneksi hanya terjadi saat pengecekan itu.**
+
+> **Pembaruan 0.3.1:** keputusan D2 (tanpa pengecekan otomatis) dan D3 (tanpa pemasang di dalam aplikasi) di bawah ini **sudah tidak berlaku** untuk aplikasi native. Pengganti dan alasannya ada di [ARCHITECTURE_UPDATER.md](./ARCHITECTURE_UPDATER.md). Keputusan lain (sumber GitHub Releases, CSP satu host, daftar putih URL, tanpa data terkirim, satu sumber versi, aturan migrasi) tetap berlaku. Teks di bawah dipertahankan sebagai catatan sejarah keputusan.
 
 ## 0. Ringkasan
 
@@ -37,13 +39,13 @@ Yang **tidak** bisa diverifikasi dari sandbox: bahwa secret keystore di GitHub A
 - Batas laju tanpa token: 60 permintaan/jam/IP. Respons 403/429 ditampilkan sebagai pesan "terlalu sering mengecek", bukan kegagalan misterius.
 - Repo ditanam sebagai konstanta; **tidak** ada URL yang bisa dikonfigurasi pengguna (mencegah pengalihan ke sumber lain).
 
-### D2 — Koneksi hanya saat diminta
+### D2 — Koneksi hanya saat diminta *(diganti ADR-007 D1: cek saat dibuka, ≤ 1×/24 jam, bisa dimatikan)*
 
 Tidak ada pengecekan saat aplikasi dibuka dan tidak ada timer. Satu ketukan = satu permintaan = selesai. Timeout 10 detik, tanpa retry otomatis. Bila offline, aplikasi tetap penuh fungsi dan pesan "tidak ada koneksi" ditampilkan di halaman itu saja.
 
 Pengecekan otomatis (opt-in) **sengaja ditunda**. Bila dibuat nanti: default mati, maksimal sekali per 24 jam, dan butuh pembaruan dokumen privasi.
 
-### D3 — Hanya cek + serahkan ke browser, bukan pemasang dalam-aplikasi
+### D3 — Hanya cek + serahkan ke browser, bukan pemasang dalam-aplikasi *(diganti ADR-007 D3/D4: pemasang dengan konfirmasi)*
 
 | Opsi | Putusan | Alasan |
 | :--- | :-: | :--- |

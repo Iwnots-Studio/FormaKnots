@@ -11,6 +11,9 @@ import { RELEASES_PAGE_URL } from "@/lib/updates/constants";
 import { updateCopy, type UpdateLocale } from "@/lib/updates/copy";
 import { fetchLatestRelease, UpdateCheckError, type LatestRelease, type UpdateErrorCode } from "@/lib/updates/githubReleases";
 import { classifyUpdate, formatVersion, getInstalledVersion } from "@/lib/updates/version";
+import { AutoCheckToggle } from "./AutoCheckToggle";
+import { InstallControls } from "./InstallControls";
+import { useUpdateInstaller } from "./useUpdateInstaller";
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600";
 const BTN = `inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`;
@@ -126,6 +129,8 @@ export function UpdateApp() {
             </div>
           </section>
 
+          <AutoCheckToggle />
+
           {phase === "error" && errorCode ? (
             <div role="alert" className="mt-4 flex gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
@@ -187,6 +192,9 @@ function ResultCard({
   const asset = pickPrimaryAsset(r.assets, os);
   const sums = findChecksumsAsset(r.assets);
   const showInstall = status === "update-available" || status === "unknown";
+  // Only a strictly newer release is installed from the app; "unknown" (installed version unreadable) stays manual.
+  const installer = useUpdateInstaller(status === "update-available" ? r : null, os);
+  const ic = c.install;
   const message =
     status === "update-available"
       ? c.available(r.versionText)
@@ -220,6 +228,16 @@ function ResultCard({
             <p className="font-semibold text-slate-900 dark:text-slate-50">{c.backupTitle}</p>
             <p className="mt-1 text-slate-600 dark:text-slate-300">{c.backup}</p>
           </div>
+
+          {status === "update-available" ? (
+            <div className="mt-4">
+              {installer.canInstall || installer.state.kind !== "idle" ? (
+                <InstallControls locale={locale} installer={installer} os={os} onOpenRelease={() => void onOpen(r.pageUrl)} />
+              ) : installer.support ? (
+                <p className="text-sm text-slate-600 dark:text-slate-400">{ic.errors[installer.support.reason ?? "unsupported"]}</p>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="mt-4 flex flex-wrap gap-3">
             {asset ? (

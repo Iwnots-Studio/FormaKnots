@@ -38,6 +38,10 @@ interface AndroidSharedBridge {
   clearDefaultSaveFolder?: () => void;
   /** Opens a vetted FormaKnot release URL in the system browser. Returns false when refused. */
   openExternalUrl?: (url: string) => boolean;
+  /** ADR-007: downloads + verifies the signed release APK and opens the system installer. */
+  startApkUpdate?: (url: string) => boolean;
+  getApkUpdateStatusJson?: () => string;
+  installDownloadedApk?: () => boolean;
   saveFileToUserLocation?: (
     cacheFileUri: string,
     suggestedName: string,

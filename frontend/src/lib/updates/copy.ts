@@ -1,4 +1,5 @@
 import type { NativeOs } from "@/lib/platform/nativeOs";
+import type { InstallErrorCode } from "@/lib/platform/appInstaller";
 import type { UpdateErrorCode } from "./githubReleases";
 
 export type UpdateLocale = "id" | "en";
@@ -35,15 +36,39 @@ interface Copy {
   ios: string;
   errors: Record<UpdateErrorCode, string>;
   errorHint: string;
+  auto: {
+    title: string;
+    label: string;
+    help: string;
+  };
+  install: {
+    dialogTitle: (v: string) => string;
+    dialogBody: (installed: string, latest: string) => string;
+    warnDesktop: string;
+    warnAndroid: string;
+    now: string;
+    later: string;
+    retry: string;
+    close: string;
+    openRelease: string;
+    phases: { preparing: string; downloading: string; verifying: string; installing: string };
+    progress: (percent: number) => string;
+    restarting: string;
+    installerOpened: string;
+    installAgain: string;
+    needsPermission: string;
+    permissionDone: string;
+    errors: Record<InstallErrorCode, string>;
+  };
 }
 
 export const updateCopy: Record<UpdateLocale, Copy> = {
   id: {
     title: "Pembaruan",
-    lead: "Periksa apakah ada versi FormaKnot yang lebih baru di GitHub. Pengecekan hanya berjalan saat Anda menekan tombolnya.",
+    lead: "Periksa versi FormaKnot yang lebih baru di GitHub. Saat ada pembaruan, aplikasi meminta persetujuan Anda lalu mengunduh dan memasangnya.",
     privacyTitle: "Kapan aplikasi terhubung ke internet?",
     privacy:
-      "Hanya saat Anda menekan \"Cek pembaruan\": satu permintaan baca ke GitHub (api.github.com). Tidak ada data Anda, ID perangkat, atau versi terpasang yang dikirim. GitHub tetap melihat alamat IP Anda seperti pada setiap koneksi internet. Setelah itu aplikasi kembali sepenuhnya offline.",
+      "Aplikasi desktop dan Android memeriksa satu kali saat dibuka (paling sering sekali per 24 jam) dan saat Anda menekan \"Cek pembaruan\". Tiap pemeriksaan hanyalah satu permintaan baca ke GitHub (api.github.com); tidak ada data Anda, ID perangkat, atau versi terpasang yang dikirim. Berkas pembaruan baru diunduh dari github.com setelah Anda menyetujui. GitHub tetap melihat alamat IP Anda seperti pada setiap koneksi internet. Versi web tidak pernah memeriksa. Pengecekan otomatis dapat dimatikan di bawah.",
     installed: "Versi terpasang",
     installedUnknown: "Tidak diketahui",
     latest: "Versi terbaru",
@@ -62,7 +87,7 @@ export const updateCopy: Record<UpdateLocale, Copy> = {
     openFailed: "Tautan tidak dapat dibuka dari dalam aplikasi. Buka halaman rilis FormaKnot di GitHub lewat browser Anda.",
     backupTitle: "Sebelum memperbarui",
     backup: "Buat cadangan brankas (berkas .fkvault) di menu Brankas. Pembaruan normal tidak menghapus data, tetapi cadangan adalah jaring pengaman Anda.",
-    stepsTitle: "Cara memasang",
+    stepsTitle: "Pasang manual (alternatif)",
     steps: {
       android: [
         "Unduh APK, lalu buka berkas yang diunduh.",
@@ -92,13 +117,59 @@ export const updateCopy: Record<UpdateLocale, Copy> = {
       cancelled: "Pengecekan dibatalkan.",
     },
     errorHint: "Tidak ada data yang diubah.",
+    auto: {
+      title: "Pengecekan otomatis",
+      label: "Periksa pembaruan saat aplikasi dibuka",
+      help: "Satu permintaan baca ke GitHub per peluncuran, paling sering sekali per 24 jam. Matikan jika Anda ingin aplikasi hanya online saat Anda menekan \"Cek pembaruan\".",
+    },
+    install: {
+      dialogTitle: (v) => `Versi ${v} tersedia`,
+      dialogBody: (i, l) => `Anda memakai versi ${i}. Perbarui ke ${l} sekarang? Aplikasi akan mengunduh, memverifikasi, dan memasangnya.`,
+      warnDesktop: "Aplikasi akan ditutup dan dibuka kembali. Simpan pekerjaan Anda lebih dulu; data brankas dan pengaturan tidak dihapus.",
+      warnAndroid: "Android akan menampilkan layar pemasangan. Data Anda tetap ada karena aplikasi ditimpa di tempat dengan tanda tangan yang sama.",
+      now: "Perbarui sekarang",
+      later: "Nanti",
+      retry: "Coba lagi",
+      close: "Tutup",
+      openRelease: "Buka halaman rilis",
+      phases: {
+        preparing: "Menyiapkan…",
+        downloading: "Mengunduh pembaruan…",
+        verifying: "Memverifikasi berkas…",
+        installing: "Memasang…",
+      },
+      progress: (p) => `${p}%`,
+      restarting: "Pembaruan terpasang. Aplikasi sedang dibuka ulang…",
+      installerOpened: "Ikuti layar pemasangan Android. Jika Anda membatalkannya, tekan tombol di bawah untuk membukanya lagi.",
+      installAgain: "Buka pemasang lagi",
+      needsPermission: "Android meminta izin \"Pasang aplikasi tidak dikenal\" untuk FormaKnot. Izinkan di layar yang terbuka, kembali ke sini, lalu tekan tombol di bawah.",
+      permissionDone: "Saya sudah mengizinkan, lanjutkan",
+      errors: {
+        busy: "Pembaruan sedang berjalan.",
+        not_configured: "Pembaruan otomatis belum diaktifkan pada build ini. Unduh pemasang dari halaman rilis.",
+        unsupported_install: "Cara pemasangan ini (misalnya paket .deb) tidak bisa diperbarui dari dalam aplikasi. Unduh versi baru dari halaman rilis.",
+        unsupported: "Pembaruan dari dalam aplikasi tidak tersedia di perangkat ini. Unduh pemasang dari halaman rilis.",
+        no_update: "Berkas pembaruan untuk perangkat ini belum tersedia di rilis. Coba lagi nanti atau gunakan halaman rilis.",
+        version_mismatch: "Versi yang tersedia berubah saat dicek ulang, jadi tidak dipasang. Coba cek lagi.",
+        network: "Unduhan gagal karena koneksi. Periksa internet Anda lalu coba lagi.",
+        signature: "Tanda tangan pembaruan tidak valid, jadi pembaruan ditolak. Tidak ada yang diubah. Unduh pemasang dari halaman rilis dan bandingkan checksum.",
+        checksum: "Checksum berkas tidak cocok, jadi pembaruan ditolak. Tidak ada yang dipasang. Coba lagi atau unduh dari halaman rilis.",
+        checksum_missing: "Daftar checksum rilis tidak ditemukan, jadi pembaruan tidak dipasang. Gunakan halaman rilis.",
+        too_large: "Berkas pembaruan lebih besar dari batas aman, jadi dihentikan.",
+        invalid_apk: "Berkas yang diunduh bukan APK yang valid, jadi tidak dipasang.",
+        wrong_package: "Berkas yang diunduh bukan untuk aplikasi FormaKnot ini, jadi tidak dipasang.",
+        not_newer: "Berkas yang diunduh tidak lebih baru dari versi terpasang, jadi tidak dipasang.",
+        rejected: "Alamat unduhan ditolak karena bukan rilis resmi FormaKnot. Gunakan halaman rilis.",
+        failed: "Pembaruan gagal dipasang. Aplikasi lama tetap utuh. Coba lagi atau gunakan halaman rilis.",
+      },
+    },
   },
   en: {
     title: "Updates",
-    lead: "Check GitHub for a newer FormaKnot version. The check only runs when you press the button.",
+    lead: "Check GitHub for a newer FormaKnot version. When one exists, the app asks for your approval, then downloads and installs it.",
     privacyTitle: "When does the app go online?",
     privacy:
-      "Only when you press \"Check for updates\": one read-only request to GitHub (api.github.com). None of your data, device ID or installed version is sent. GitHub still sees your IP address, as with any internet connection. Afterwards the app is fully offline again.",
+      "The desktop and Android apps check once when they open (at most once per 24 hours) and when you press \"Check for updates\". Each check is one read-only request to GitHub (api.github.com); none of your data, device ID or installed version is sent. The update file is only downloaded from github.com after you approve. GitHub still sees your IP address, as with any internet connection. The web version never checks. You can turn the automatic check off below.",
     installed: "Installed version",
     installedUnknown: "Unknown",
     latest: "Latest version",
@@ -117,7 +188,7 @@ export const updateCopy: Record<UpdateLocale, Copy> = {
     openFailed: "The link could not be opened from inside the app. Open the FormaKnot releases page on GitHub in your browser.",
     backupTitle: "Before you update",
     backup: "Make a vault backup (.fkvault file) from the Vault menu. A normal update does not delete data, but a backup is your safety net.",
-    stepsTitle: "How to install",
+    stepsTitle: "Manual install (alternative)",
     steps: {
       android: [
         "Download the APK, then open the downloaded file.",
@@ -147,5 +218,51 @@ export const updateCopy: Record<UpdateLocale, Copy> = {
       cancelled: "The check was cancelled.",
     },
     errorHint: "No data was changed.",
+    auto: {
+      title: "Automatic check",
+      label: "Check for updates when the app opens",
+      help: "One read-only request to GitHub per launch, at most once per 24 hours. Turn it off if you want the app online only when you press \"Check for updates\".",
+    },
+    install: {
+      dialogTitle: (v) => `Version ${v} is available`,
+      dialogBody: (i, l) => `You are on version ${i}. Update to ${l} now? The app will download, verify and install it.`,
+      warnDesktop: "The app will close and reopen. Save your work first; vault data and settings are not deleted.",
+      warnAndroid: "Android will show its install screen. Your data stays because the app is replaced in place with the same signature.",
+      now: "Update now",
+      later: "Later",
+      retry: "Try again",
+      close: "Close",
+      openRelease: "Open release page",
+      phases: {
+        preparing: "Preparing…",
+        downloading: "Downloading update…",
+        verifying: "Verifying file…",
+        installing: "Installing…",
+      },
+      progress: (p) => `${p}%`,
+      restarting: "Update installed. The app is reopening…",
+      installerOpened: "Follow Android's install screen. If you cancelled it, press the button below to open it again.",
+      installAgain: "Open installer again",
+      needsPermission: "Android needs the \"Install unknown apps\" permission for FormaKnot. Allow it on the screen that opened, come back here, then press the button below.",
+      permissionDone: "I allowed it, continue",
+      errors: {
+        busy: "An update is already in progress.",
+        not_configured: "Automatic updates are not enabled in this build. Download the installer from the release page.",
+        unsupported_install: "This kind of installation (for example a .deb package) cannot be updated from inside the app. Download the new version from the release page.",
+        unsupported: "In-app updates are not available on this device. Download the installer from the release page.",
+        no_update: "The update file for this device is not in the release yet. Try again later or use the release page.",
+        version_mismatch: "The available version changed when it was re-checked, so nothing was installed. Check again.",
+        network: "The download failed because of the connection. Check your internet and try again.",
+        signature: "The update's signature is invalid, so it was rejected. Nothing was changed. Download the installer from the release page and compare checksums.",
+        checksum: "The file's checksum does not match, so it was rejected. Nothing was installed. Try again or download from the release page.",
+        checksum_missing: "The release checksum list was not found, so the update was not installed. Use the release page.",
+        too_large: "The update file is larger than the safe limit, so it was stopped.",
+        invalid_apk: "The downloaded file is not a valid APK, so it was not installed.",
+        wrong_package: "The downloaded file is not for this FormaKnot app, so it was not installed.",
+        not_newer: "The downloaded file is not newer than the installed version, so it was not installed.",
+        rejected: "The download address was refused because it is not an official FormaKnot release. Use the release page.",
+        failed: "The update could not be installed. The existing app is untouched. Try again or use the release page.",
+      },
+    },
   },
 };
