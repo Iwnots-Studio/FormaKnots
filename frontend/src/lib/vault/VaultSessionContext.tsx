@@ -207,6 +207,14 @@ export function VaultSessionProvider({ children }: { children: React.ReactNode }
     setFindings(audit);
   }, [client]);
 
+  // These are used as effect dependencies by the UI (item editor, TOTP, unlock screen). They must keep the
+  // same identity across renders, or every activity tick (which updates lockDeadline) re-runs those effects
+  // and, for the editor, reloads the saved item over what the user is typing.
+  const getSecret = useCallback((id: string, field: SecretField) => client().call("getSecret", id, field), [client]);
+  const getItem = useCallback((id: string) => client().call("getItem", id), [client]);
+  const totp = useCallback((id: string) => client().call("totp", id), [client]);
+  const quickStatus = useCallback(() => client().call("quickStatus"), [client]);
+
   const value = useMemo<VaultSessionValue>(
     () => ({
       phase,
@@ -266,7 +274,7 @@ export function VaultSessionProvider({ children }: { children: React.ReactNode }
       },
       lock,
       touch,
-      quickStatus: () => client().call("quickStatus"),
+      quickStatus,
       enableQuick: async (password) => {
         const key = await client().call("enrollQuick", password);
         if (!(await sealQuickKey(key))) {
@@ -308,9 +316,9 @@ export function VaultSessionProvider({ children }: { children: React.ReactNode }
         await client().call("markRotated", id);
         await refreshLists();
       },
-      getSecret: (id, field) => client().call("getSecret", id, field),
-      getItem: (id) => client().call("getItem", id),
-      totp: (id) => client().call("totp", id),
+      getSecret,
+      getItem,
+      totp,
       changePassword: async (proof, next) => {
         await client().call("changePassword", proof, next);
         await clearQuickKey(); // the worker revoked the quick wrap; drop the sealed key too
@@ -339,7 +347,7 @@ export function VaultSessionProvider({ children }: { children: React.ReactNode }
       },
     }),
     [phase, summaries, findings, corruptIds, autoLockMinutes, clipboardSeconds, lockDeadline, throttledUntil,
-      refreshStatus, client, applyUnlock, guardThrottle, registerFailure, lock, touch, refreshLists, clearState]
+      refreshStatus, client, getSecret, getItem, totp, quickStatus, applyUnlock, guardThrottle, registerFailure, lock, touch, refreshLists, clearState]
   );
 
   return <VaultSessionContext.Provider value={value}>{children}</VaultSessionContext.Provider>;

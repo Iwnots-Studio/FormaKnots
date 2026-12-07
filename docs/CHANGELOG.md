@@ -8,6 +8,7 @@
 - Vault: quick unlock with fingerprint / face (Android, Keystore-backed via `@capgo/capacitor-native-biometric`) and Windows Hello (WebAuthn passkey + PRF, Tauri). Opt-in from Vault settings; master password required again after 7 days, on password change, or after 5 failed attempts. The quick wrap is device-bound and never included in `.fkvault` backups.
 
 ### Fixed
+- Vault: editing an item no longer resets the form every few seconds. Session actions (`getItem`, `getSecret`, `totp`, `quickStatus`) now keep a stable identity; before, each activity tick re-ran the editor's load effect and overwrote typed input with the saved item.
 - Android: bundle `@capacitor/local-notifications` and declare `POST_NOTIFICATIONS` / `SCHEDULE_EXACT_ALARM` so reminders can notify at the OS level while the app is closed (previously only in-app).
 
 ## [0.2.10] - 2026-12-07
