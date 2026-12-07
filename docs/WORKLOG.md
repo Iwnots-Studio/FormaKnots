@@ -309,4 +309,4 @@ This file maintains a transparent, chronological record of all research, plannin
 - **Open for the maintainer**: generate the signing key and add secrets/public key before building 0.3.1; v0.3.0 users install 0.3.1 manually once; confirm the Android keystore secrets are unchanged; `gh release edit v0.2.10 --notes-file docs/releases/v0.2.10.md` still unconfirmed.
 - **Docs**: [`updates/`](./updates/README.md) rewritten (README, user/developer/test guides), `releases/v0.3.1.md`, CHANGELOG `[0.3.1]` (not yet released), this entry. Root `README.md` and `INSTALL.md` still list v0.3.0 assets; update after the release exists.
 - Local builds in this sandbox need Google Fonts stubbed (no network); `layout.tsx` carries only the intended two-line change.
-
+- **Public key added** (same day): minisign public key `613A3C150E75F657` placed in `tauri.updater.conf.json` (structure checked: `Ed` + key ID matches the comment, 42 bytes; `enable-updater.mjs --check` passes). Not verified: that the GitHub secrets `TAURI_SIGNING_PRIVATE_KEY`(+`_PASSWORD`) hold the matching private key; a mismatch makes release signatures fail verification on user devices.
