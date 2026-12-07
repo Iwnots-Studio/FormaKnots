@@ -66,6 +66,10 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Install desktop (Tauri CLI) dependencies
+        working-directory: apps/desktop
+        run: npm ci
+
       - name: Build Python FastAPI + FFmpeg sidecar
         working-directory: backend
         run: |
