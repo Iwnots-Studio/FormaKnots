@@ -254,7 +254,7 @@ export function PrintStudio() {
         engineUsed: engine === "worker" ? "fastapi-pymupdf-imposition" : "browser-pdf-lib-imposition",
         blob,
       }).catch(() => undefined);
-      setExportInfo(`${outcome === "saved" ? "✓" : "↓"} ${name} · ${formatBytes(blob.size)} · ${engine} · ${((performance.now() - t0) / 1000).toFixed(2)}s`);
+      setExportInfo(`${outcome.status === "saved" ? "✓" : "↓"} ${name} · ${formatBytes(blob.size)} · ${engine} · ${((performance.now() - t0) / 1000).toFixed(2)}s`);
     } catch (err) {
       setError(formatUserFriendlyError(err, locale, "pdf"));
     } finally {

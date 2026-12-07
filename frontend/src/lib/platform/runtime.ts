@@ -35,6 +35,33 @@ interface CapacitorGlobal {
 
 interface AndroidSharedBridge {
   consumeSharedFilesJson?: () => string;
+  getDefaultSaveFolderJson?: () => string;
+  pickDefaultSaveFolder?: () => void;
+  clearDefaultSaveFolder?: () => void;
+  /** Opens a vetted FormaKnot release URL in the system browser. Returns false when refused. */
+  openExternalUrl?: (url: string) => boolean;
+  /** ADR-007: downloads + verifies the signed release APK and opens the system installer. */
+  startApkUpdate?: (url: string) => boolean;
+  getApkUpdateStatusJson?: () => string;
+  installDownloadedApk?: () => boolean;
+  saveFileToUserLocation?: (
+    cacheFileUri: string,
+    suggestedName: string,
+    mimeType: string,
+    forcePicker: boolean
+  ) => void;
+}
+
+export interface AndroidFolderPreference {
+  uri: string;
+  label: string;
+}
+
+export interface ExportOutcome {
+  status: "saved" | "shared" | "downloaded" | "cancelled" | "error";
+  filename?: string;
+  folder?: string;
+  message?: string;
 }
 
 export interface RuntimeWorkerConfig {
@@ -120,6 +147,12 @@ function getTauri(): TauriInternals | null {
   const candidate = (window as unknown as { __TAURI_INTERNALS__?: TauriInternals })
     .__TAURI_INTERNALS__;
   return candidate && typeof candidate.invoke === "function" ? candidate : null;
+}
+
+/** Invoke an app-defined Tauri command, or `null` when not running inside Tauri. */
+export function invokeTauriCommand<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> | null {
+  const tauri = getTauri();
+  return tauri ? tauri.invoke<T>(cmd, args) : null;
 }
 
 function getCapacitor(): CapacitorGlobal | null {
@@ -321,19 +354,130 @@ async function blobToBase64(blob: Blob): Promise<string> {
   return btoa(binary);
 }
 
-/** Save/download/share exported Blob appropriately on Web, Tauri Desktop, or Capacitor Mobile/Tablet. */
-export async function saveExportedBlob(
-  blob: Blob,
-  filename: string
-): Promise<"saved" | "shared" | "downloaded" | "cancelled"> {
+const MIME_BY_EXT: Record<string, string> = {
+  pdf: "application/pdf",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  avif: "image/avif",
+  bmp: "image/bmp",
+  gif: "image/gif",
+  ico: "image/x-icon",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mkv: "video/x-matroska",
+  mov: "video/quicktime",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  m4a: "audio/mp4",
+  ogg: "audio/ogg",
+  flac: "audio/flac",
+  opus: "audio/opus",
+  zip: "application/zip",
+  epub: "application/epub+zip",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  csv: "text/csv",
+  json: "application/json",
+  md: "text/markdown",
+  html: "text/html",
+  txt: "text/plain",
+};
+
+export function inferExportMimeType(blob: Blob, filename: string): string {
+  if (blob.type && blob.type !== "application/octet-stream") {
+    return blob.type;
+  }
+  const ext = filename.includes(".") ? filename.split(".").pop()!.toLowerCase() : "";
+  return MIME_BY_EXT[ext] || "application/octet-stream";
+}
+
+export function getAndroidBridge(): AndroidSharedBridge | null {
+  if (typeof window === "undefined") return null;
+  return (window as unknown as { FormaKnotAndroid?: AndroidSharedBridge }).FormaKnotAndroid ?? null;
+}
+
+export function getAndroidDefaultSaveFolder(): AndroidFolderPreference | null {
+  const raw = getAndroidBridge()?.getDefaultSaveFolderJson?.();
+  if (!raw) return null;
   try {
-    const savedAs = await writeToOutputFolder(blob, filename);
-    if (savedAs) {
-      window.dispatchEvent(new CustomEvent("formaknot:file-saved", { detail: { name: savedAs } }));
-      return "saved";
+    const parsed = JSON.parse(raw) as Partial<AndroidFolderPreference>;
+    if (parsed?.uri && parsed?.label) {
+      return { uri: parsed.uri, label: parsed.label };
     }
   } catch {
-    // folder unavailable (moved, permission revoked): fall back to the normal save flow
+    // ignore invalid json
+  }
+  return null;
+}
+
+export async function pickAndroidDefaultSaveFolder(
+  timeoutMs = 120_000
+): Promise<AndroidFolderPreference | null> {
+  const bridge = getAndroidBridge();
+  if (!bridge?.pickDefaultSaveFolder || typeof window === "undefined") return null;
+
+  return new Promise<AndroidFolderPreference | null>((resolve) => {
+    const done = (val: AndroidFolderPreference | null) => {
+      window.removeEventListener("formaknot:android-folder-changed", onChanged);
+      clearTimeout(timer);
+      resolve(val);
+    };
+    const onChanged = (evt: Event) => {
+      const detail = (evt as CustomEvent<Partial<AndroidFolderPreference>>).detail;
+      if (detail?.uri && detail?.label) {
+        done({ uri: detail.uri, label: detail.label });
+      } else {
+        done(getAndroidDefaultSaveFolder());
+      }
+    };
+    const timer = setTimeout(() => done(getAndroidDefaultSaveFolder()), timeoutMs);
+    window.addEventListener("formaknot:android-folder-changed", onChanged);
+    bridge.pickDefaultSaveFolder?.();
+  });
+}
+
+export function clearAndroidDefaultSaveFolder(): void {
+  getAndroidBridge()?.clearDefaultSaveFolder?.();
+}
+
+export function canShareExportedFiles(): boolean {
+  if (getCapacitor()) return true;
+  if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+    return true;
+  }
+  return false;
+}
+
+function triggerBrowserDownload(blob: Blob, filename: string): ExportOutcome {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  return { status: "downloaded", filename };
+}
+
+/** Save/download exported Blob to Desktop dialog, Android user folder / picker, or Web browser. */
+export async function saveExportedBlob(
+  blob: Blob,
+  filename: string,
+  options?: { forceFolderPicker?: boolean }
+): Promise<ExportOutcome> {
+  // A folder chosen in the top bar (web File System Access / desktop) wins, unless the caller asks for a picker.
+  if (!options?.forceFolderPicker) {
+    try {
+      const savedAs = await writeToOutputFolder(blob, filename);
+      if (savedAs) {
+        window.dispatchEvent(new CustomEvent("formaknot:file-saved", { detail: { name: savedAs } }));
+        return { status: "saved", filename: savedAs };
+      }
+    } catch {
+      // folder unavailable (moved, permission revoked): fall back to the normal save flow
+    }
   }
 
   const tauri = getTauri();
@@ -344,19 +488,70 @@ export async function saveExportedBlob(
         suggestedName: filename,
         base64Data,
       });
-      return saved ? "saved" : "cancelled";
+      return saved ? { status: "saved", filename } : { status: "cancelled", filename };
     } catch {
       // fall through to standard browser download if dialog command unavailable
     }
   }
 
   const cap = getCapacitor();
+  const bridge = getAndroidBridge();
+  if (cap?.Plugins?.Filesystem && bridge?.saveFileToUserLocation) {
+    try {
+      const safeName = filename.replace(/[<>:"/\\|?*]+/g, "_");
+      const tempCacheName = `export_${Date.now()}_${safeName}`;
+      const base64Data = await blobToBase64(blob);
+      const written = await cap.Plugins.Filesystem.writeFile({
+        path: tempCacheName,
+        data: base64Data,
+        directory: "CACHE",
+        recursive: true,
+      });
+      const mimeType = inferExportMimeType(blob, safeName);
+
+      return await new Promise<ExportOutcome>((resolve) => {
+        const cleanupAndResolve = (outcome: ExportOutcome) => {
+          window.removeEventListener("formaknot:android-save-result", onSaveResult);
+          clearTimeout(timer);
+          resolve(outcome);
+        };
+        const onSaveResult = (evt: Event) => {
+          const detail = (evt as CustomEvent<Partial<ExportOutcome> & { name?: string }>).detail;
+          cleanupAndResolve({
+            status: detail?.status || "saved",
+            filename: detail?.name || safeName,
+            folder: detail?.folder,
+            message: detail?.message,
+          });
+        };
+        const timer = setTimeout(() => {
+          cleanupAndResolve({ status: "cancelled", filename: safeName });
+        }, 120_000);
+        window.addEventListener("formaknot:android-save-result", onSaveResult);
+        bridge.saveFileToUserLocation?.(
+          written.uri,
+          safeName,
+          mimeType,
+          Boolean(options?.forceFolderPicker)
+        );
+      });
+    } catch {
+      return triggerBrowserDownload(blob, filename);
+    }
+  }
+
+  return triggerBrowserDownload(blob, filename);
+}
+
+/** Share exported Blob directly via Android/iOS Share Sheet or Web Share API. */
+export async function shareExportedBlob(blob: Blob, filename: string): Promise<ExportOutcome> {
+  const safeName = filename.replace(/[<>:"/\\|?*]+/g, "_");
+  const cap = getCapacitor();
   if (cap?.Plugins?.Filesystem && cap?.Plugins?.Share) {
     try {
       const base64Data = await blobToBase64(blob);
-      const safeName = filename.replace(/[<>:"/\\|?*]+/g, "_");
       const written = await cap.Plugins.Filesystem.writeFile({
-        path: safeName,
+        path: `share_${Date.now()}_${safeName}`,
         data: base64Data,
         directory: "CACHE",
         recursive: true,
@@ -366,19 +561,32 @@ export async function saveExportedBlob(
         url: written.uri,
         dialogTitle: safeName,
       });
-      return "shared";
-    } catch {
-      // fall through cleanly
+      return { status: "shared", filename: safeName };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.toLowerCase() : "";
+      if (msg.includes("cancel")) {
+        return { status: "cancelled", filename: safeName };
+      }
+      return { status: "error", filename: safeName, message: err instanceof Error ? err.message : undefined };
     }
   }
 
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-  return "downloaded";
+  if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+    try {
+      const mimeType = inferExportMimeType(blob, safeName);
+      const file = new File([blob], safeName, { type: mimeType });
+      if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: safeName });
+        return { status: "shared", filename: safeName };
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return { status: "cancelled", filename: safeName };
+      }
+    }
+  }
+
+  return triggerBrowserDownload(blob, filename);
 }
 
 export function dispatchDecodedNativeFiles(

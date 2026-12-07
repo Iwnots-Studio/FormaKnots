@@ -87,14 +87,26 @@ async def execute_pipeline(
         notes = ""
 
         if step.operation == "images_to_pdf":
-            out_pdf = step_dir / "compiled.pdf"
-            images_to_pdf(
-                current_files,
-                out_pdf,
-                page_size=str(params.get("page_size", "A4")),
-                margin_mm=int(params.get("margin_mm", 10)),
-            )
-            next_files = [out_pdf]
+            pdf_inputs = [p for p in current_files if p.suffix.lower() == ".pdf"]
+            img_inputs = [p for p in current_files if p.suffix.lower() != ".pdf"]
+            combined: list[Path] = list(pdf_inputs)
+            if img_inputs:
+                compiled_imgs = step_dir / "compiled_images.pdf"
+                images_to_pdf(
+                    img_inputs,
+                    compiled_imgs,
+                    page_size=str(params.get("page_size", "A4")),
+                    margin_mm=int(params.get("margin_mm", 10)),
+                )
+                combined.append(compiled_imgs)
+            if len(combined) == 1:
+                next_files = combined
+            else:
+                out_pdf = step_dir / "compiled.pdf"
+                merge_pdfs(combined, out_pdf)
+                next_files = [out_pdf]
+            if not img_inputs:
+                notes = "pdf pass-through"
 
         elif step.operation == "to_pdf":
             opts = DocumentConvertOptions(target_format="pdf", **params)

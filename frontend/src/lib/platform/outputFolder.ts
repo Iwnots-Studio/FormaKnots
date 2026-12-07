@@ -4,10 +4,11 @@
  * Optional output folder for every exported file.
  * - Web (Chromium): File System Access directory handle, persisted in IndexedDB.
  * - Desktop (Tauri): folder picked natively; the path lives on the Rust side.
- * - Android (Capacitor): Documents/FormaKnot.
+ * - Android: the SAF default save folder from lib/platform/runtime (saveExportedBlob writes there itself).
  * Without a folder, callers fall back to the normal download / share flow.
  */
 import { openDB } from "idb";
+import { clearAndroidDefaultSaveFolder, getAndroidDefaultSaveFolder, pickAndroidDefaultSaveFolder } from "./runtime";
 
 type DirHandle = {
   name: string;
@@ -19,12 +20,7 @@ type DirHandle = {
 };
 
 type TauriInvoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
-type CapFilesystem = {
-  writeFile: (o: { path: string; data: string; directory: string; recursive?: boolean }) => Promise<{ uri: string }>;
-};
-
 export const OUTPUT_FOLDER_EVENT = "formaknot:output-folder-changed";
-const CAP_FLAG_KEY = "formaknot_output_documents";
 const DB = "formaknot_output_folder";
 
 function tauriInvoke(): TauriInvoke | null {
@@ -33,11 +29,10 @@ function tauriInvoke(): TauriInvoke | null {
   return w.__TAURI_INTERNALS__?.invoke ?? null;
 }
 
-function capFilesystem(): CapFilesystem | null {
-  if (typeof window === "undefined") return null;
-  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean; Plugins?: { Filesystem?: CapFilesystem } } })
-    .Capacitor;
-  return cap?.isNativePlatform?.() ? cap.Plugins?.Filesystem ?? null : null;
+function isAndroidApp(): boolean {
+  if (typeof window === "undefined") return false;
+  const w = window as unknown as { FormaKnotAndroid?: { pickDefaultSaveFolder?: unknown } };
+  return Boolean(w.FormaKnotAndroid?.pickDefaultSaveFolder);
 }
 
 const db = () =>
@@ -60,14 +55,14 @@ const notify = () => window.dispatchEvent(new Event(OUTPUT_FOLDER_EVENT));
 /** Whether this platform can write into a user-chosen folder. */
 export function canPickOutputFolder(): boolean {
   if (typeof window === "undefined") return false;
-  return Boolean(tauriInvoke() || capFilesystem() || "showDirectoryPicker" in window);
+  return Boolean(tauriInvoke() || isAndroidApp() || "showDirectoryPicker" in window);
 }
 
 /** Display label of the current output folder, or null when files go to the default download/share flow. */
 export async function getOutputFolderLabel(): Promise<string | null> {
   const invoke = tauriInvoke();
   if (invoke) return (await invoke<string | null>("get_output_dir").catch(() => null)) ?? null;
-  if (capFilesystem()) return localStorage.getItem(CAP_FLAG_KEY) === "1" ? "Documents/FormaKnot" : null;
+  if (isAndroidApp()) return getAndroidDefaultSaveFolder()?.label ?? null;
   return (await storedHandle())?.name ?? null;
 }
 
@@ -76,9 +71,8 @@ export async function pickOutputFolder(): Promise<string | null> {
   let label: string | null = null;
   if (invoke) {
     label = await invoke<string | null>("pick_output_dir");
-  } else if (capFilesystem()) {
-    localStorage.setItem(CAP_FLAG_KEY, "1");
-    label = "Documents/FormaKnot";
+  } else if (isAndroidApp()) {
+    label = (await pickAndroidDefaultSaveFolder())?.label ?? null;
   } else if ("showDirectoryPicker" in window) {
     try {
       const picker = (window as unknown as { showDirectoryPicker: (o: { mode: "readwrite"; id?: string }) => Promise<DirHandle> })
@@ -97,7 +91,7 @@ export async function pickOutputFolder(): Promise<string | null> {
 export async function clearOutputFolder(): Promise<void> {
   const invoke = tauriInvoke();
   if (invoke) await invoke("clear_output_dir").catch(() => undefined);
-  localStorage.removeItem(CAP_FLAG_KEY);
+  if (isAndroidApp()) clearAndroidDefaultSaveFolder();
   await (await db()).delete("handles", "output").catch(() => undefined);
   notify();
 }
@@ -139,12 +133,8 @@ export async function writeToOutputFolder(blob: Blob, fileName: string): Promise
     return invoke<string>("save_to_output_dir", { fileName: name, base64Data: await blobToBase64(blob) });
   }
 
-  const fsCap = capFilesystem();
-  if (fsCap) {
-    if (localStorage.getItem(CAP_FLAG_KEY) !== "1") return null;
-    await fsCap.writeFile({ path: `FormaKnot/${name}`, data: await blobToBase64(blob), directory: "DOCUMENTS", recursive: true });
-    return name;
-  }
+  // Android saves through runtime's SAF flow, which already honours the chosen folder.
+  if (isAndroidApp()) return null;
 
   const handle = await storedHandle();
   if (!handle) return null;

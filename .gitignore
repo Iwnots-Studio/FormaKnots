@@ -38,6 +38,7 @@ apps/mobile/keystore/
 *.keystore
 keystore.properties
 releases/
+!docs/releases/
 
 # Environment & Secrets
 .env
@@ -50,3 +51,7 @@ tmp/
 temp/
 *.log
 npm-debug.log*
+
+# Generated offline engine assets (copied by frontend/scripts/sync-vendor-assets.mjs)
+frontend/public/vendor/ffmpeg/core/
+frontend/public/vendor/tesseract/

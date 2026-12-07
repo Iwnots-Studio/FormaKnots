@@ -154,6 +154,67 @@ export function CommandPalette() {
         },
       },
       {
+        id: "page:sync",
+        label: locale === "id" ? "Sinkronisasi antar perangkat (WiFi, QR)" : "Device-to-device sync (Wi-Fi, QR)",
+        sublabel: "/sync",
+        keywords: "sync sinkron sinkronisasi pair pairing qr device perangkat wifi backup",
+        kind: "page",
+        href: "/sync",
+        onSelect: () => {
+          setOpen(false);
+          router.push("/sync");
+        },
+      },
+      {
+        id: "page:updates",
+        label: locale === "id" ? "Pembaruan: cek versi terbaru di GitHub" : "Updates: check the latest version on GitHub",
+        sublabel: "/updates",
+        keywords: "update updates pembaruan versi version upgrade perbarui rilis release github",
+        kind: "page",
+        href: "/updates",
+        onSelect: () => {
+          setOpen(false);
+          router.push("/updates");
+        },
+      },
+      {
+        id: "page:vault",
+        label: locale === "id" ? "Brankas: password, API key & catatan aman" : "Vault: passwords, API keys & secure notes",
+        sublabel: "/vault",
+        // Item titles are deliberately NOT indexed here (shoulder-surfing, see ARCHITECTURE_VAULT_REMINDERS.md §9).
+        keywords: "vault brankas password kata sandi api key token secret 2fa totp credential kredensial",
+        kind: "page",
+        href: "/vault",
+        onSelect: () => {
+          setOpen(false);
+          router.push("/vault");
+        },
+      },
+      {
+        id: "action:reminders",
+        label: locale === "id" ? "Buka Pengingat" : "Open Reminders",
+        sublabel: locale === "id" ? "Lonceng" : "Bell",
+        keywords: "reminder pengingat lonceng bell jadwal ingatkan tunda snooze",
+        kind: "page",
+        href: "#",
+        onSelect: () => {
+          setOpen(false);
+          window.dispatchEvent(new Event("formaknot:open-reminders"));
+        },
+      },
+      {
+        id: "action:new-reminder",
+        label: locale === "id" ? "Buat Pengingat baru" : "Create new Reminder",
+        sublabel: locale === "id" ? "Pengingat" : "Reminders",
+        keywords: "reminder pengingat baru buat tambah new create add",
+        kind: "page",
+        href: "#",
+        onSelect: () => {
+          setOpen(false);
+          window.dispatchEvent(new Event("formaknot:new-reminder"));
+        },
+      },
+      {
         id: "page:compare",
         label: "FormaKnot vs Smallpdf",
         sublabel: "/compare/formaknot-vs-smallpdf",

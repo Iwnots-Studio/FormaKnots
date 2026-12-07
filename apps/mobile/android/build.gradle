@@ -4,6 +4,9 @@ buildscript {
     
     repositories {
         google()
+        // Mirror of Maven Central on Google's CDN first: repo.maven.apache.org answers 429 (rate limit)
+        // to shared CI runner IPs. Gradle falls through to mavenCentral() if the mirror lacks an artifact.
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
     }
     dependencies {
@@ -20,6 +23,8 @@ apply from: "variables.gradle"
 allprojects {
     repositories {
         google()
+        // Same Maven Central mirror as in buildscript above.
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
     }
 }

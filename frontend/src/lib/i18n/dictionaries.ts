@@ -6,8 +6,11 @@ export interface UiDictionary {
   navStudio: string;
   navPipeline: string;
   navHistory: string;
+  navVault: string;
+  navSync: string;
   navCompare: string;
   navPrivacy: string;
+  navUpdates: string;
   privacyStrictOn: string;
   privacyStrictOff: string;
   heroTitle: string;
@@ -50,8 +53,11 @@ export const DICTIONARIES: Record<Locale, UiDictionary> = {
     navStudio: "PDF Studio",
     navPipeline: "Pipeline Builder",
     navHistory: "History",
+    navVault: "Vault",
+    navSync: "Sync",
     navCompare: "vs Smallpdf",
     navPrivacy: "Privacy",
+    navUpdates: "Updates",
     privacyStrictOn: "Browser-Only ON",
     privacyStrictOff: "Hybrid Mode",
     heroTitle: "Convert, Compress & Automate Any File — Without Paywalls.",
@@ -93,8 +99,11 @@ export const DICTIONARIES: Record<Locale, UiDictionary> = {
     navStudio: "PDF Studio",
     navPipeline: "Pipeline Builder",
     navHistory: "Riwayat",
+    navVault: "Brankas",
+    navSync: "Sinkron",
     navCompare: "vs Smallpdf",
     navPrivacy: "Privasi",
+    navUpdates: "Pembaruan",
     privacyStrictOn: "Khusus Browser AKTIF",
     privacyStrictOff: "Mode Hybrid",
     heroTitle: "Konversi, Kompres & Otomasi Semua File — Tanpa Paywall.",

@@ -1,5 +1,92 @@
 # Changelog
 
+## [Unreleased]
+
+## [0.3.1] - not yet released
+
+Release notes (draft): [`releases/v0.3.1.md`](./releases/v0.3.1.md). Docs: [`updates/`](./updates/README.md). All package versions aligned at 0.3.1 (web, desktop, mobile, backend); Android `versionCode` 4.
+
+### Added
+- **Confirm-and-install updates at launch (ADR-007, supersedes ADR-006 decisions D2/D3)**: when the native app (Tauri desktop, Android) starts and GitHub `releases/latest` is strictly newer than the installed version, a confirmation dialog appears; accepting downloads, verifies and installs it. Web never checks; iOS unsupported.
+  - Check policy: one read-only `GET` to `api.github.com` per launch, at most once per 24 h (`fk.updates.lastCheck`, stamped only after a successful response), off switch on the Updates page (`fk.updates.auto` = `"0"` means no request at all). No cookies, identifiers, token or installed version sent. The decision is made before any request; an unreadable installed version never opens the dialog.
+  - Desktop (Windows, macOS, Linux AppImage): Tauri updater plugin 2.14.1 behind custom commands `app_update_support`, `app_update_progress`, `install_app_update(expected_version)`; no `updater:*` capability for the WebView. Minisign signature is verified before install; `requireSignedVersion` in the CI overlay; the sidecar `formaknot-worker` is stopped before install and respawned if install fails. Linux `.deb` and builds without a signing key fall back to "Open release page".
+  - Android: `ApkUpdater`/`ApkUpdateLogic`. Only `https://github.com/Iwnots-Studio/FormaKnots/releases/download/vX.Y.Z/app-release.apk` is accepted; `SHA256SUMS.txt` (<= 64 KB) is parsed and the APK (<= 300 MB) is hashed while streaming; package name and strictly greater `versionCode` are checked; installer opened via `FileProvider` + `ACTION_VIEW`. New permission `REQUEST_INSTALL_PACKAGES` (one-time "install unknown apps" prompt).
+  - Shared error codes across Rust, Java and TypeScript (`busy`, `not_configured`, `unsupported_install`, `unsupported`, `no_update`, `version_mismatch`, `network`, `signature`, `checksum`, `checksum_missing`, `too_large`, `invalid_apk`, `wrong_package`, `not_newer`, `rejected`, `failed`); unknown codes become `failed` and raw native messages are never shown.
+  - UI: `UpdatePrompt` (modal, focus trap, `Escape` unless busy, plain-text notes), `InstallControls`, `AutoCheckToggle`, `useUpdateInstaller`; strings in Indonesian and English; `UpdateNetworkNote` and `/privacy` rewritten for the launch-time check.
+  - CI: optional signing step and `make-updater-manifest.mjs` (builds `latest.json`, fails if the signed `version:` differs from the tag; no signed artifacts means a warning and no file); `enable-updater.mjs` fails on the placeholder public key when the secret is set. Base `tauri.conf.json` keeps `plugins.updater` with an empty `pubkey` (the plugin config must exist or the app does not start); the overlay `tauri.updater.conf.json` is merged only when `TAURI_SIGNING_PRIVATE_KEY` is set.
+  - Tests: 298 Vitest in total (110 under `__tests__/updates`), `e2e/updates.spec.ts` rewritten (23 tests), 5 Rust unit tests (`app_update.rs`), 8 JUnit tests (`ApkUpdateLogicTest`), 7 deliberate mutations of the guards all caught.
+- **In-app update check (`/updates`, ADR-006)**: manual **Check for updates** button, installed vs latest version, plain-text release notes, installer matching the OS and `SHA256SUMS.txt` link opened in the system browser. Still the fallback when in-app install is unavailable. Platform: Tauri command `open_release_url` and Android `FormaKnotAndroid.openExternalUrl`, both restricted to `https://github.com/Iwnots-Studio/FormaKnots/releases[/...]`; Tauri CSP `connect-src` gains exactly one host, `https://api.github.com`. `NEXT_PUBLIC_APP_VERSION` is injected from `frontend/package.json`.
+- **Update-compatibility guards (tests)**: all manifests share one version; Android `versionCode` >= 4; `id.iwnots.formaknot` identity unchanged; Tauri CSP allows only `api.github.com` externally; golden schema-v1 IndexedDB fixtures (history, reminders, vault, sync) must still open; vault/sync/reminders must not import the update feature or the installer; only `githubReleases.ts` may call `fetch`; only `prefs.ts` may touch storage (two keys).
+- Documentation: [`updates/`](./updates/README.md) rewritten for 0.3.1 (user guide, developer guide including signing-key creation, test guide, ADR-007).
+
+- **Sync pairing, easier on the user** (ADR-005 addendum, [`sync/ARCHITECTURE_SYNC.md`](./sync/ARCHITECTURE_SYNC.md) section 5):
+  - Pairing codes are ~3.5x shorter: new compact `FK3.` (offer, ~170 chars) and `FK4.` (reply, ~120 chars) replace the ~600-char deflated-SDP codes. Old `FK1.`/`FK2.` codes can still be read.
+  - The pairing window is 10 minutes (was 30 seconds counted from the first QR, which also had to cover both scans). A separate "code expired" message; real network failures still fail fast.
+  - The camera is on demand: the device that shows the QR never opens it; phones scan with it automatically, laptops start it with a button and get a camera picker when several exist. Permission wait raised from 10 to 60 s and no longer blocks pasting.
+  - Laptop/PC flow no longer needs scanning back: paste the short reply code (webcam scan stays optional). Still serverless; a true single-scan flow would need a relay or a local listener and was rejected (ADR-005 addendum).
+  - Tests: compact-code round trips with real Chromium SDP, tamper/injection/mutation checks, pairing-window fake-timer tests, real two-context WebRTC e2e (3 tests incl. camera-on-demand + picker).
+
+### Changed
+- Updates page: manual install steps are now an alternative ("Manual install (alternative)"), not the main path.
+
+### Notes
+- v0.3.0 has no updater; users on v0.3.0 install v0.3.1 manually once.
+- Desktop self-update needs the maintainer to run `npx tauri signer generate`, store the private key as GitHub secret `TAURI_SIGNING_PRIVATE_KEY` (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`), and put the **public** key into `apps/desktop/src-tauri/tauri.updater.conf.json` **before building 0.3.1** (done: key ID `613A3C150E75F657`; the matching private key and its CI secrets are the maintainer's to keep, and the secrets are not confirmed here). A lost private key means users must reinstall manually. See [`updates/PANDUAN_PENGEMBANG.md`](./updates/PANDUAN_PENGEMBANG.md).
+- Android `SHA256SUMS.txt` comes from the same release: it protects against corruption and CDN faults, not against a compromised GitHub account; the real protection is Android's signature continuity (APKs of v0.2.9, v0.2.10 and v0.3.0 share certificate SHA-256 `52:FA:0F:A7:...:EE:05:13`; keystore secrets must stay unchanged).
+- Not verified: compilation of `main.rs` (needs GTK/WebKit; CI) and `ApkUpdater.java`, installs on real devices, a real signed update chain, whether Tauri CLI 2.13 writes `version:` into the signature's trusted comment (guarded by the manifest generator), `app.restart()` behaviour, macOS `.app.tar.gz` updates, SmartScreen/Gatekeeper behaviour, Tauri CSP in a real WebView.
+- No Windows Authenticode or macOS notarization.
+
+## [0.3.0] - 2026-12-07
+
+Release notes: [`releases/v0.3.0.md`](./releases/v0.3.0.md). Docs: [`sync/`](./sync/README.md). All package versions aligned at 0.3.0 (web, desktop, mobile, backend); Android `versionCode` 3; service-worker cache `formaknot-shell-v3`.
+
+### Added
+- **Device sync (`/sync`)**: direct device-to-device synchronisation over Wi-Fi, paired by QR (or pasted text code), no server or cloud. WebRTC DataChannel with serverless signaling (`FK1.`/`FK2.` codes, HMAC-authenticated reply), an extra AES-256-GCM layer keyed from the one-time pairing secret, anti-replay counters, 6-digit confirmation code. Syncs Vault (ciphertext only; a new device adopts the existing vault), Reminders, Presets/settings and (opt-in, ≤25 MB per item) conversion history, using last-writer-wins + tombstones. Docs: [`sync/`](./sync/README.md), ADR-005 (vault ciphertext may travel over the paired channel; plaintext/keys never).
+  - Android: `CAMERA` permission (QR scanning). New deps: `qrcode`, `jsqr` (bundled, no CDN).
+  - Tests: 24 new Vitest cases (merge, secure channel, signaling, protocol, reminders + vault adapters) and `e2e/sync.spec.ts` (real WebRTC between two Chrome contexts).
+- Documentation set in [`sync/`](./sync/README.md): user guide, security, developer guide, FAQ/troubleshooting, real-device test checklist; design in [`sync/ARCHITECTURE_SYNC.md`](./sync/ARCHITECTURE_SYNC.md).
+
+### Fixed
+- Vault: enrolling/revoking quick unlock no longer bumps `header.updatedAt` (it is the sync timestamp of the shared header).
+
+### CI
+- Android release build: Maven Central mirror (Google CDN) added ahead of `mavenCentral()`, Gradle cache enabled, and `gradlew` retried up to 3 times. The first `v0.3.0` rebuild failed in `build-android` with HTTP 429 from `repo.maven.apache.org` (rate limit on shared runner IPs), not a code error. Mirror not testable outside GitHub runners.
+
+### Known limits
+- Sync is not yet verified on real Windows/Android devices (camera permission in WebView2/Capacitor, real Wi-Fi, large history items); see [`sync/CHECKLIST_UJI_PERANGKAT.md`](./sync/CHECKLIST_UJI_PERANGKAT.md). Needs a Wi-Fi network that lets devices reach each other (no TURN fallback). Reminders and history are not encrypted at rest.
+
+## [0.2.10] - 2026-12-07
+
+Release notes: [`releases/v0.2.10.md`](./releases/v0.2.10.md). Release workflow now publishes the GitHub Release (notes + `SHA256SUMS.txt`); Android `versionCode` bumped to 2; service-worker cache bumped to `formaknot-shell-v2`.
+
+### Added
+- Vault: quick unlock with fingerprint / face (Android, Keystore-backed via `@capgo/capacitor-native-biometric`) and Windows Hello (WebAuthn passkey + PRF, Tauri). Opt-in from Vault settings; master password required again after 7 days, on password change, or after 5 failed attempts. The quick wrap is device-bound and never included in `.fkvault` backups.
+- Vault documentation set in [`vault/`](./vault/README.md): user guide, security model, developer guide, build & release, FAQ.
+- **Vault (`/vault`) — local, zero-knowledge credential & API key manager (Windows & Android only; disabled on web, ADR-004)**. Design: [`ARCHITECTURE_VAULT_REMINDERS.md`](./ARCHITECTURE_VAULT_REMINDERS.md).
+  - Crypto core in `frontend/src/lib/vault/`: Argon2id (`hash-wasm`, device-calibrated, PBKDF2-SHA256 600k fallback) → KEK → random 256-bit Vault Key → HKDF per item → AES-256-GCM with `fkv1|id|rev` AAD; Recovery Key (160-bit, Crockford Base32); TOTP (RFC 6238); offline provider detection; password generator with rejection sampling; local audit (weak / reused / old passwords, expiring / rotation-due API keys); CSV import (Chrome/Edge, Firefox, Bitwarden); encrypted `.fkvault` backup + merge; re-authenticated CSV/`.env` export that bypasses `/history`.
+  - The Vault Key lives only in a dedicated Web Worker (`vault.worker.ts`), terminated on lock (idle timeout, 60 s in background, leaving `/vault`, or the Lock button). Titles, usernames, URLs and providers are encrypted too.
+  - UI (`components/vault/`): create wizard, unlock / forgot-password (atomic Recovery Key reset), two-pane list/detail, editors for logins (+TOTP), API keys and secure notes, clipboard auto-clear, tools dialog. Navbar link, "Ruang Pribadi" home section, Command Palette entry (item titles are not indexed).
+  - Tests: 68 Vitest cases incl. Argon2id / PBKDF2 / RFC 6238 vectors, tamper/AAD-swap, and a storage canary; `e2e/vault.spec.ts` (run with `NEXT_PUBLIC_VAULT_DEV=1`).
+
+- **Reminders (M4)** — bell + drawer, local-only, unencrypted IDB `formaknot_reminders`. Docs: [`reminders/`](./reminders/README.md).
+  - Domain (`lib/reminders/domain/`): recurrence with anchor-day clamping, quiet hours (cross-midnight), escalation ladder (bell dot → today strip → one calm toast → daily digest → OS notice for *important* only), daily cap + coalescing, snooze presets, `planScheduleAhead`.
+  - Vault-derived reminders (expired/expiring API keys, rotation due, weak passwords) use generic wording only; no names/secrets reach the reminders DB.
+  - UI: ReminderBell, TodayStrip, drawer + editor with focus traps, Back button closes the drawer, cross-tab sync, command-palette actions, home card. Android background alarms via an injected Capacitor `LocalNotifications` bridge (plugin and manifest permissions were added later in this release, see Fixed; **unverified on a device**).
+  - Tests: `noNetwork.test.ts` scans vault sources for network APIs; 145 Vitest cases total.
+- Vault: CSV import now skips logins that already exist (same site + username + password); validation errors are structured (`reason`/`limit`) and localised; keyboard focus ring on file pickers; a newly issued Recovery Key has Copy + "I have saved it" and is cleared when the dialog closes; a stale tab flips to the unlock screen.
+- Live browser QA report: [`reminders/LAPORAN_QA.md`](./reminders/LAPORAN_QA.md).
+
+### Fixed
+- Vault: editing an item no longer resets the form every few seconds. Session actions (`getItem`, `getSecret`, `totp`, `quickStatus`) now keep a stable identity; before, each activity tick re-ran the editor's load effect and overwrote typed input with the saved item.
+- Android: bundle `@capacitor/local-notifications` and declare `POST_NOTIFICATIONS` / `SCHEDULE_EXACT_ALARM` so reminders can notify at the OS level while the app is closed (previously only in-app).
+- Navbar: the reminder bell no longer pushes the hamburger off-screen below ~423 px.
+- Contrast: white-on-`orange-600` CTAs raised to `orange-700` (WCAG AA).
+
+### Security
+- Tauri: Content-Security-Policy enabled (was `null`).
+- FFmpeg core and Tesseract worker/core/language data are now self-hosted (`scripts/sync-vendor-assets.mjs`, runs on `postinstall`/`predev`/`prebuild`) — no runtime CDN loads. `NEXT_PUBLIC_FFMPEG_CORE_URL` can override for hosts with a < 32 MB per-file limit.
+- Android: `allowBackup="false"` + `data_extraction_rules.xml` (no cloud backup or device-to-device transfer of app storage).
+
 ## [0.2.9] - 2026-11-30
 
 ### Added & Changed
@@ -19,11 +106,12 @@
   - **Static Export & Platform Adapter (`frontend/src/lib/platform/runtime.ts`, `next.config.ts`, `client.ts`)**: Added dual-target `build:native` (`FORMAKNOT_BUILD_TARGET=native`, isolated `distDir: ".next-native"`, `output: "export"` into `frontend/out/`), `force-static` on `robots.ts` & `sitemap.ts`, unified `saveExportedBlob()` (native OS Save Dialog on Desktop, Capacitor Filesystem + OS Share Sheet on Android/iOS), `share_target` & `file_handlers` in `manifest.webmanifest`, `StagedFilesContext` `"formaknot:native-files"` listener, and `<WorkerConnectionCard />` on `/privacy` for LAN/Docker remote pairing.
   - **Bundled Python FastAPI + FFmpeg Sidecar (`sidecar_entry.py`, `build_sidecar.py`, `config.py`, `main.py`, `capabilities.py`)**: Added ephemeral `--port 0` / `--port-file` socket binding, `X-FormaKnot-Token` / `?token=` IPC auth guard, PyInstaller single-file sidecar packaging (`formaknot-worker-x86_64-pc-windows-msvc.exe`, `291.35 MB`) with bundled `ffmpeg.exe` & `ffprobe.exe` resolved inside frozen `_MEIPASS`.
   - **Desktop Executable (`apps/desktop/`) & Mobile/Tablet App (`apps/mobile/`)**:
-    - Built Tauri v2 Desktop Windows installer **`FormaKnot-v0.2.9-windows-x64-setup.exe`** (`291.18 MB`) and Portable Windows bundle **`FormaKnot-v0.2.9-windows-x64-portable.zip`** (`294.50 MB`, pairing `FormaKnot.exe` + `formaknot-worker.exe`) with OS file associations, `25s` cold-start sidecar readiness retry, and full Windows process-tree shutdown cleanup (`taskkill /T /F`).
-    - Scaffolded Capacitor 7 `android` & `ios` apps with `ACTION_SEND`/`ACTION_SEND_MULTIPLE`/`ACTION_VIEW` intents + `MainActivity` ContentResolver bridge; configured optional PKCS12 release signing in `apps/mobile/android/app/build.gradle` and built signed **`FormaKnot-v0.2.9-android-release.apk`** (`5.43 MB`, v1+v2 verified by `apksigner`) and **`FormaKnot-v0.2.9-android-release.aab`** (`5.26 MB`) plus `SHA256SUMS.txt`.
-  - **Android Worker Auto-Detection, Expanded Client Engines & Automatic On-Device Fallback (`runtime.ts`, `I18nProvider.tsx`, `pdfExtendedClient.ts`, `archiveClient.ts`, `pipelineClient.ts`)**:
+    - Built Tauri v2 Desktop Windows installer **`FormaKnot-v0.2.9-windows-x64-setup.exe`** (`291.21 MB`) and Portable Windows bundle **`FormaKnot-v0.2.9-windows-x64-portable.zip`** (`294.53 MB`, pairing `FormaKnot.exe` + `formaknot-worker.exe`) with OS file associations, `25s` cold-start sidecar readiness retry, and full Windows process-tree shutdown cleanup (`taskkill /T /F`).
+    - Scaffolded Capacitor 7 `android` & `ios` apps with `ACTION_SEND`/`ACTION_SEND_MULTIPLE`/`ACTION_VIEW` intents, `MainActivity` ContentResolver + Android Storage Access Framework (`ACTION_CREATE_DOCUMENT` & `ACTION_OPEN_DOCUMENT_TREE` configurable download folder), split **Download** + **Share** buttons (`ExportActions.tsx`), PKCS12 release signing (`apps/mobile/android/app/build.gradle`), signed **`FormaKnot-v0.2.9-android-release.apk`** (`5.47 MB`, v1+v2 verified by `apksigner` & verified APK asset chunks), **`FormaKnot-v0.2.9-android-release.aab`** (`5.30 MB`), and `SHA256SUMS.txt`.
+  - **Native Static Export Sync Fix (`frontend/package.json`), Android Worker Auto-Detection & Expanded Pipeline (`runtime.ts`, `I18nProvider.tsx`, `pdfExtendedClient.ts`, `archiveClient.ts`, `pipelineClient.ts`, `pipeline_service.py`)**:
+    - Fixed `build:native` in `frontend/package.json` where Next.js 16 `distDir: ".next-native"` with `output: "export"` emitted fresh static exports into `.next-native/` instead of `frontend/out/`, ensuring Capacitor Android and Tauri Desktop bundles always ship the latest static export (`out/`).
     - Resolved Capacitor WebView failures where Hybrid tools defaulted to `https://localhost:8000` despite no local Python server on Android: added SSR-safe `workerAvailable` / `preferLocalEngine` state (`probeWorkerAvailability()`, skipping `localhost` probe on Capacitor unless a LAN/Cloud worker is saved in `/privacy`) plus automatic mid-session `network_unreachable` fallback across `ToolWorkspace`, `PdfStudioWorkspace`, `PipelineBuilder`, and `BgMaskEditor`.
-    - Upgraded 12 additional tools from `server` to `hybrid` on-device engines (`compress-pdf`, `target-size-pdf`, `archive-optimizer`, `page-numbers-pdf`, `pdf-layout`, `pdf-form-filler`, `upscale-pdf`, `markdown-to-pdf`, `pdf-to-text`, `ebook-converter`, `favicon-generator`, `compare-pdf`) plus multi-page PDF OCR, image EXIF stripping, Studio redactions, and client `PipelineBuilder` chaining — letting **32/40 tools + `/studio` + `/pipeline`** run directly on Android while guiding users cleanly to `/privacy` for the remaining 8 Office/AES-256 tools.
+    - Upgraded 12 additional tools from `server` to `hybrid` on-device engines (`compress-pdf`, `target-size-pdf`, `archive-optimizer`, `page-numbers-pdf`, `pdf-layout`, `pdf-form-filler`, `upscale-pdf`, `markdown-to-pdf`, `pdf-to-text`, `ebook-converter`, `favicon-generator`, `compare-pdf`) plus multi-page PDF OCR, image EXIF stripping, Studio redactions, `organize_pdf` client pipeline rotation, automatic `.pdf` pass-through in `images_to_pdf` (`pipelineClient.ts` & `pipeline_service.py`), fast stream-first `target_size` PDF checks, and inline Worker-step guidance in `PipelineBuilder` — letting **32/40 tools + `/studio` + `21/23` pipeline steps** run directly on Android while guiding users cleanly to `/privacy` for the remaining 8 Office/AES-256 tools.
   - **Layperson-Friendly Error Handling, Single Alert UX & Protected PDF CORS Fix (`humanizeError.ts`, `main.py`, `pdf_service.py`)**:
     - Added centralized plain-language translator [`frontend/src/lib/errors/humanizeError.ts`](../frontend/src/lib/errors/humanizeError.ts) across `ToolWorkspace`, `PipelineBuilder`, `PdfStudioWorkspace`, and `BgMaskEditor` (removing jargon like `"Network request to local worker failed."` / HTTP codes and guiding non-technical users clearly in ID/EN).
     - Deduplicated failed progress cards in `ToolWorkspace` & `PipelineBuilder` (hiding fake `99%` bars and duplicate error banners so errors display once cleanly).
@@ -35,15 +123,15 @@
 - `ruff check src tests`: `All checks passed!`
 - `mypy src`: `Success: no issues found in 39 source files`
 - `pytest -v`: `24 passed` (incl. `test_desktop_ipc_token_enforcement` and locked PDF CORS 400 validation)
-- `npm test` (Vitest): `21 passed` (incl. Capacitor Android auto-detection, 32 hybrid / 8 server registry audit, `humanizeError.ts`, extended client engines & pipeline tests)
+- `npm test` (Vitest): `22 passed` (incl. Android SAF folder picker vs Share isolation, Capacitor auto-detection, 32 hybrid / 8 server registry audit, `humanizeError.ts`, extended client engines & pipeline tests)
 - `npm run lint` (ESLint): `0 errors, 0 warnings`
 - `npm run build` & `npm run build:native`: `49` web routes + `49` static export routes (`frontend/out/`)
 - Release binaries verified & checksummed (`releases/v0.2.9/SHA256SUMS.txt`):
-  - `FormaKnot-v0.2.9-windows-x64-setup.exe` (`291.18 MB`)
-  - `FormaKnot-v0.2.9-windows-x64-portable.zip` (`294.50 MB`)
-  - `FormaKnot-v0.2.9-android-release.apk` (`5.43 MB`, `apksigner verify` v1+v2 `true`)
-  - `FormaKnot-v0.2.9-android-release.aab` (`5.26 MB`)
-- `npx playwright test --workers=1 --reporter=list`: `15 passed (37.5s)` across all routes, Android offline fallback (`mobile-fallback.spec.ts`), `32` live UI screenshots, & locked-PDF alert UX
+  - `FormaKnot-v0.2.9-windows-x64-setup.exe` (`291.21 MB`)
+  - `FormaKnot-v0.2.9-windows-x64-portable.zip` (`294.53 MB`)
+  - `FormaKnot-v0.2.9-android-release.apk` (`5.47 MB`, `apksigner verify` v1+v2 `true`, verified `saveFileToUserLocation` chunk inside APK)
+  - `FormaKnot-v0.2.9-android-release.aab` (`5.30 MB`)
+- `npx playwright test --workers=1 --reporter=list`: `15 passed (22.1s)` + direct static export `frontend/out/` `mobile-fallback.spec.ts` `1 passed (2.1s)`
 
 ## [0.2.8] - 2026-11-30
 

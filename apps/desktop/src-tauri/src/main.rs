@@ -9,6 +9,10 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{Manager, RunEvent, State};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_updater::UpdaterExt;
+
+mod app_update;
+use app_update::{Phase, Progress, UpdateState};
 
 struct SidecarState {
     child: Mutex<Option<Child>>,
@@ -282,6 +286,76 @@ async fn save_to_output_dir(
     Ok(target.to_string_lossy().to_string())
 }
 
+/// Only FormaKnot's own GitHub releases may be opened (ADR-006 D6). Validated again here because the
+/// frontend check is not a security boundary.
+const RELEASES_ROOT: &str = "https://github.com/Iwnots-Studio/FormaKnots/releases";
+
+fn is_allowed_release_url(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix(RELEASES_ROOT) else {
+        return false;
+    };
+    // Exactly the releases page, or a path below it. No query, fragment, userinfo, whitespace or traversal.
+    let path_ok = rest.is_empty() || rest.starts_with('/');
+    let clean = !rest.chars().any(|c| c.is_whitespace() || c.is_control() || matches!(c, '?' | '#' | '\\' | '@'));
+    let no_dots = !rest.split('/').any(|seg| seg == ".." || seg == ".");
+    path_ok && clean && no_dots
+}
+
+#[tauri::command]
+fn open_release_url(url: String) -> Result<(), String> {
+    if !is_allowed_release_url(&url) {
+        return Err("URL is not an allowed FormaKnot release link.".to_string());
+    }
+    // Arguments are passed as separate process args (never through a shell).
+    #[cfg(target_os = "windows")]
+    let status = Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", url.as_str()])
+        .status();
+    #[cfg(target_os = "macos")]
+    let status = Command::new("open").arg(url.as_str()).status();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let status = Command::new("xdg-open").arg(url.as_str()).status();
+
+    match status {
+        Ok(s) if s.success() => Ok(()),
+        Ok(s) => Err(format!("Browser launcher exited with {s}")),
+        Err(e) => Err(format!("Could not start browser launcher: {e}")),
+    }
+}
+
+#[cfg(test)]
+mod release_url_tests {
+    use super::is_allowed_release_url;
+
+    #[test]
+    fn accepts_release_pages_and_downloads() {
+        assert!(is_allowed_release_url("https://github.com/Iwnots-Studio/FormaKnots/releases"));
+        assert!(is_allowed_release_url("https://github.com/Iwnots-Studio/FormaKnots/releases/tag/v0.3.0"));
+        assert!(is_allowed_release_url(
+            "https://github.com/Iwnots-Studio/FormaKnots/releases/download/v0.3.0/app-release.apk"
+        ));
+    }
+
+    #[test]
+    fn rejects_everything_else() {
+        for bad in [
+            "http://github.com/Iwnots-Studio/FormaKnots/releases",
+            "https://github.com/Iwnots-Studio/FormaKnots/releases-evil",
+            "https://github.com/Iwnots-Studio/FormaKnots/releases/../../evil/x",
+            "https://github.com/Iwnots-Studio/FormaKnots/releases?x=1",
+            "https://github.com/Iwnots-Studio/FormaKnots/releases#frag",
+            "https://github.com/Iwnots-Studio/FormaKnots/releases/a b",
+            "https://github.com/Iwnots-Studio/FormaKnotsX/releases",
+            "https://github.com.evil.com/Iwnots-Studio/FormaKnots/releases",
+            "https://github.com@evil.com/Iwnots-Studio/FormaKnots/releases",
+            "file:///etc/passwd",
+            "",
+        ] {
+            assert!(!is_allowed_release_url(bad), "should reject {bad}");
+        }
+    }
+}
+
 fn shutdown_sidecar(app: &tauri::AppHandle) {
     let state = app.state::<SidecarState>();
     let mut guard = state.child.lock().unwrap_or_else(|e| e.into_inner());
@@ -307,6 +381,126 @@ fn shutdown_sidecar(app: &tauri::AppHandle) {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// In-app update install (ADR-007). The webview only asks for "install version X"; the download is
+// done natively and the signature is verified against the public key embedded at build time
+// (`plugins.updater.pubkey`), so a tampered release asset cannot be installed.
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Serialize)]
+struct UpdateSupport {
+    supported: bool,
+    /// One of the `app_update::ERR_*` codes when `supported` is false.
+    reason: Option<&'static str>,
+}
+
+fn updater_pubkey(app: &tauri::AppHandle) -> String {
+    app.config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|v| v.get("pubkey"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string()
+}
+
+/// Linux can only replace an AppImage in place; a `.deb` install is owned by the package manager.
+fn install_kind_supported() -> bool {
+    if cfg!(target_os = "linux") {
+        return std::env::var_os("APPIMAGE").is_some();
+    }
+    true
+}
+
+fn update_support(app: &tauri::AppHandle) -> UpdateSupport {
+    if !app_update::pubkey_configured(&updater_pubkey(app)) {
+        return UpdateSupport { supported: false, reason: Some(app_update::ERR_NOT_CONFIGURED) };
+    }
+    if !install_kind_supported() {
+        return UpdateSupport { supported: false, reason: Some(app_update::ERR_UNSUPPORTED_INSTALL) };
+    }
+    UpdateSupport { supported: true, reason: None }
+}
+
+#[tauri::command]
+fn app_update_support(app: tauri::AppHandle) -> UpdateSupport {
+    update_support(&app)
+}
+
+#[tauri::command]
+fn app_update_progress(state: State<'_, UpdateState>) -> Progress {
+    state.snapshot()
+}
+
+/// Re-starts the worker after a failed install attempt (it was stopped to release file locks).
+fn respawn_sidecar(app: &tauri::AppHandle) {
+    let state = app.state::<SidecarState>();
+    let Some(dir) = state.port_file.parent() else { return };
+    let (child, port, _) = spawn_sidecar(dir, &state.ipc_token);
+    *state.child.lock().unwrap_or_else(|e| e.into_inner()) = child;
+    *state.port.lock().unwrap_or_else(|e| e.into_inner()) = port;
+}
+
+async fn run_update(app: &tauri::AppHandle, state: &UpdateState, expected_version: &str) -> Result<(), &'static str> {
+    let support = update_support(app);
+    if !support.supported {
+        return Err(support.reason.unwrap_or(app_update::ERR_FAILED));
+    }
+
+    let updater = app
+        .updater_builder()
+        .timeout(Duration::from_secs(900))
+        .build()
+        .map_err(|e| app_update::classify_error(&e.to_string()))?;
+
+    let update = match updater.check().await {
+        Ok(Some(u)) => u,
+        Ok(None) => return Err(app_update::ERR_NO_UPDATE),
+        Err(e) => return Err(app_update::classify_error(&e.to_string())),
+    };
+    // The frontend asked for a specific version; never install a different one silently.
+    if !app_update::version_matches(expected_version, &update.version) {
+        return Err(app_update::ERR_VERSION_MISMATCH);
+    }
+
+    let bytes = update
+        .download(|chunk, total| state.add_chunk(chunk as u64, total), || {})
+        .await
+        .map_err(|e| app_update::classify_error(&e.to_string()))?;
+
+    state.set_phase(Phase::Installing);
+    // The worker executable lives in the install directory; Windows cannot replace a running file.
+    shutdown_sidecar(app);
+    if let Err(e) = update.install(bytes) {
+        let handle = app.clone();
+        let _ = tauri::async_runtime::spawn_blocking(move || respawn_sidecar(&handle)).await;
+        return Err(app_update::classify_error(&e.to_string()));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn install_app_update(
+    app: tauri::AppHandle,
+    state: State<'_, UpdateState>,
+    expected_version: String,
+) -> Result<(), String> {
+    if !state.try_begin() {
+        return Err(app_update::ERR_BUSY.to_string());
+    }
+    match run_update(&app, &state, &expected_version).await {
+        Ok(()) => {
+            // Windows exits inside `install`; elsewhere the new version starts after a restart.
+            app.restart()
+        }
+        Err(code) => {
+            state.fail(code);
+            Err(code.to_string())
+        }
+    }
+}
+
 fn main() {
     let launch_files: Vec<PathBuf> = std::env::args_os()
         .skip(1)
@@ -316,6 +510,8 @@ fn main() {
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(UpdateState::default())
         .setup(move |app| {
             let data_dir = app
                 .path()
@@ -345,7 +541,11 @@ fn main() {
             get_output_dir,
             pick_output_dir,
             clear_output_dir,
-            save_to_output_dir
+            save_to_output_dir,
+            open_release_url,
+            app_update_support,
+            app_update_progress,
+            install_app_update
         ])
         .build(tauri::generate_context!())
         .expect("error building FormaKnot Desktop application");

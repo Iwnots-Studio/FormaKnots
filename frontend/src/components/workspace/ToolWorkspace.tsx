@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { formatUserFriendlyError } from "@/lib/errors/humanizeError";
+import { ExportActions } from "@/components/shared/ExportActions";
 import { saveExportedBlob, setCachedWorkerReachable } from "@/lib/platform/runtime";
 import {
   AlertCircle,
@@ -2265,13 +2266,12 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
     }
   };
 
-  const handleDownloadAllZip = async () => {
-    if (results.length === 0) return;
+  const buildBatchZipPayload = async (): Promise<{ blob: Blob; filename: string }> => {
     const JSZip = (await import("jszip")).default;
     const zip = new JSZip();
     results.forEach((r) => zip.file(r.outputFilename, r.outputBlob));
     const zipBlob = await zip.generateAsync({ type: "blob" });
-    await saveExportedBlob(zipBlob, `formaknot_${tool.slug}_batch.zip`);
+    return { blob: zipBlob, filename: `formaknot_${tool.slug}_batch.zip` };
   };
 
   const handleSaveAll = async () => {
@@ -2280,7 +2280,8 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
       for (const r of results) await saveExportedBlob(r.outputBlob, r.outputFilename);
       return;
     }
-    await handleDownloadAllZip();
+    const zip = await buildBatchZipPayload();
+    await saveExportedBlob(zip.blob, zip.filename);
   };
 
   useEffect(() => {
@@ -2603,7 +2604,17 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
               )}
             </div>
             <div className="ml-auto flex items-center gap-1.5">
-              {results.length > 0 && (
+              {results.length > 1 && !outputFolder ? (
+                <ExportActions
+                  compact
+                  filename={`formaknot_${tool.slug}_batch.zip`}
+                  onPrepareExport={buildBatchZipPayload}
+                  downloadLabel={t.downloadAllZip}
+                  downloadIcon={<Archive className="h-3.5 w-3.5" aria-hidden="true" />}
+                  primaryButtonClassName={buttonClass("secondary", "sm")}
+                  shareButtonClassName={buttonClass("ghost", "sm")}
+                />
+              ) : results.length > 0 && (
                 <Button
                   size="sm"
                   variant={outputFolder ? "primary" : "secondary"}

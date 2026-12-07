@@ -1,6 +1,6 @@
 {
   "name": "formaknot-mobile",
-  "version": "0.2.9",
+  "version": "0.3.1",
   "private": true,
   "description": "FormaKnot by IWNOTS Mobile & Tablet App (Capacitor Android + iOS/iPadOS)",
   "scripts": {
@@ -16,7 +16,9 @@
     "@capacitor/core": "^7.0.0",
     "@capacitor/filesystem": "^7.0.0",
     "@capacitor/ios": "^7.0.0",
-    "@capacitor/share": "^7.0.0"
+    "@capacitor/local-notifications": "^7.0.7",
+    "@capacitor/share": "^7.0.0",
+    "@capgo/capacitor-native-biometric": "^7.6.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.0.0"

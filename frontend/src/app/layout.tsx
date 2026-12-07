@@ -8,6 +8,9 @@ import { Footer } from "@/components/layout/Footer";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { PwaRegistrar } from "@/components/layout/PwaRegistrar";
 import { ShortcutsOverlay } from "@/components/layout/ShortcutsOverlay";
+import { RemindersProvider } from "@/lib/reminders/RemindersProvider";
+import { RemindersHost } from "@/components/reminders/RemindersHost";
+import { UpdatePrompt } from "@/components/updates/UpdatePrompt";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -77,12 +80,16 @@ export default function RootLayout({
       <body className="min-h-screen flex flex-col bg-canvas text-fg antialiased pb-[env(safe-area-inset-bottom)]">
         <AppPrefsProvider>
           <StagedFilesProvider>
+            <RemindersProvider>
             <Navbar />
             <main className="flex-1">{children}</main>
             <Footer />
             <CommandPalette />
             <ShortcutsOverlay />
             <PwaRegistrar />
+            <RemindersHost />
+            <UpdatePrompt />
+            </RemindersProvider>
           </StagedFilesProvider>
         </AppPrefsProvider>
       </body>

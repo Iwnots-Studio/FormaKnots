@@ -14,6 +14,7 @@ export function Footer() {
     { href: "/pipeline", label: t.navPipeline },
     { href: "/compare/formaknot-vs-smallpdf", label: "FormaKnot vs Smallpdf" },
     { href: "/privacy", label: t.navPrivacy },
+    { href: "/updates", label: t.navUpdates },
   ];
 
   return (

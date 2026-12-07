@@ -1,6 +1,6 @@
 {
   "name": "formaknot-desktop",
-  "version": "0.2.9",
+  "version": "0.3.1",
   "private": true,
   "description": "FormaKnot by IWNOTS Desktop Executable Suite (Tauri v2 + FastAPI Sidecar)",
   "scripts": {

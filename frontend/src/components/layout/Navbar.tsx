@@ -6,10 +6,12 @@ import { useState } from "react";
 import {
   FileStack,
   History,
+  KeyRound,
   Layers,
   Menu,
   Moon,
   Printer,
+  RefreshCw,
   Search,
   Shield,
   ShieldCheck,
@@ -20,6 +22,7 @@ import {
 import { useAppPrefs } from "@/lib/i18n/I18nProvider";
 import { Kbd } from "@/components/ui/Button";
 import { OutputFolderChip } from "@/components/layout/OutputFolderChip";
+import { ReminderBell } from "@/components/reminders/ReminderBell";
 
 export function Navbar() {
   const pathname = usePathname();
@@ -33,6 +36,8 @@ export function Navbar() {
     { href: "/print", label: locale === "id" ? "Cetak" : "Print", icon: Printer },
     { href: "/pipeline", label: t.navPipeline, icon: Workflow },
     { href: "/history", label: t.navHistory, icon: History },
+    { href: "/vault", label: t.navVault, icon: KeyRound },
+    { href: "/sync", label: t.navSync, icon: RefreshCw },
     { href: "/compare/formaknot-vs-smallpdf", label: t.navCompare, icon: Shield },
   ];
   const isActive = (href: string) => (href === "/" ? pathname === "/" || pathname.startsWith("/tools") : pathname.startsWith(href));
@@ -43,7 +48,7 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-canvas/90 backdrop-blur-md">
       <nav aria-label="Primary Navigation" className="flex h-12 items-center gap-2 px-3 sm:px-4">
-        <Link href="/" className="flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-md pr-2">
+        <Link href="/" aria-label="FormaKnot" className="flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-md pr-2">
           <span className="flex h-6 w-6 items-center justify-center rounded-[5px] bg-fg text-canvas">
             <Layers className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
@@ -76,6 +81,7 @@ export function Navbar() {
         </div>
 
         <div className="ml-auto flex items-center gap-1.5">
+          <ReminderBell />
           <button
             type="button"
             onClick={openPalette}
@@ -136,6 +142,17 @@ export function Navbar() {
       {mobileOpen && (
         <div className="border-t border-line bg-surface px-3 py-2 lg:hidden">
           <div className="flex flex-col gap-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                window.dispatchEvent(new Event("formaknot:open-command-palette"));
+              }}
+              className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-md px-3 text-sm text-fg-muted hover:bg-surface-2"
+            >
+              <Search className="h-4 w-4" aria-hidden="true" />
+              {locale === "id" ? "Pencarian cepat" : "Quick search"}
+            </button>
             {navLinks.map((item) => {
               const Icon = item.icon;
               return (

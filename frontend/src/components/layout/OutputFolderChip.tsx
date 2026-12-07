@@ -18,7 +18,11 @@ export function useOutputFolder(): string | null {
     const refresh = () => void getOutputFolderLabel().then(setLabel);
     refresh();
     window.addEventListener(OUTPUT_FOLDER_EVENT, refresh);
-    return () => window.removeEventListener(OUTPUT_FOLDER_EVENT, refresh);
+    window.addEventListener("formaknot:android-folder-changed", refresh);
+    return () => {
+      window.removeEventListener(OUTPUT_FOLDER_EVENT, refresh);
+      window.removeEventListener("formaknot:android-folder-changed", refresh);
+    };
   }, []);
   return label;
 }
@@ -34,7 +38,7 @@ export function OutputFolderChip() {
   const title = label
     ? `${id ? "Folder output" : "Output folder"}: ${label} — ${id ? "klik untuk ganti" : "click to change"}`
     : id
-      ? "Pilih folder output (hasil langsung tersimpan di sana)"
+      ? "Pilih folder output — hasil langsung masuk ke folder itu"
       : "Choose an output folder (results save straight into it)";
 
   return (
