@@ -1,5 +1,36 @@
 # Changelog
 
+## [Unreleased]
+
+## [0.2.10] - 2026-12-07
+
+Release notes: [`releases/v0.2.10.md`](./releases/v0.2.10.md). Release workflow now publishes the GitHub Release (notes + `SHA256SUMS.txt`); Android `versionCode` bumped to 2; service-worker cache bumped to `formaknot-shell-v2`.
+
+### Added
+- Vault documentation set in [`vault/`](./vault/README.md): user guide, security model, developer guide, build & release, FAQ.
+- **Vault (`/vault`) — local, zero-knowledge credential & API key manager (Windows & Android only; disabled on web, ADR-004)**. Design: [`ARCHITECTURE_VAULT_REMINDERS.md`](./ARCHITECTURE_VAULT_REMINDERS.md).
+  - Crypto core in `frontend/src/lib/vault/`: Argon2id (`hash-wasm`, device-calibrated, PBKDF2-SHA256 600k fallback) → KEK → random 256-bit Vault Key → HKDF per item → AES-256-GCM with `fkv1|id|rev` AAD; Recovery Key (160-bit, Crockford Base32); TOTP (RFC 6238); offline provider detection; password generator with rejection sampling; local audit (weak / reused / old passwords, expiring / rotation-due API keys); CSV import (Chrome/Edge, Firefox, Bitwarden); encrypted `.fkvault` backup + merge; re-authenticated CSV/`.env` export that bypasses `/history`.
+  - The Vault Key lives only in a dedicated Web Worker (`vault.worker.ts`), terminated on lock (idle timeout, 60 s in background, leaving `/vault`, or the Lock button). Titles, usernames, URLs and providers are encrypted too.
+  - UI (`components/vault/`): create wizard, unlock / forgot-password (atomic Recovery Key reset), two-pane list/detail, editors for logins (+TOTP), API keys and secure notes, clipboard auto-clear, tools dialog. Navbar link, "Ruang Pribadi" home section, Command Palette entry (item titles are not indexed).
+  - Tests: 68 Vitest cases incl. Argon2id / PBKDF2 / RFC 6238 vectors, tamper/AAD-swap, and a storage canary; `e2e/vault.spec.ts` (run with `NEXT_PUBLIC_VAULT_DEV=1`).
+
+- **Reminders (M4)** — bell + drawer, local-only, unencrypted IDB `formaknot_reminders`. Docs: [`reminders/`](./reminders/README.md).
+  - Domain (`lib/reminders/domain/`): recurrence with anchor-day clamping, quiet hours (cross-midnight), escalation ladder (bell dot → today strip → one calm toast → daily digest → OS notice for *important* only), daily cap + coalescing, snooze presets, `planScheduleAhead`.
+  - Vault-derived reminders (expired/expiring API keys, rotation due, weak passwords) use generic wording only; no names/secrets reach the reminders DB.
+  - UI: ReminderBell, TodayStrip, drawer + editor with focus traps, Back button closes the drawer, cross-tab sync, command-palette actions, home card. Android background alarms via an injected Capacitor `LocalNotifications` bridge (**dependency/manifest not added yet, unverified**).
+  - Tests: `noNetwork.test.ts` scans vault sources for network APIs; 145 Vitest cases total.
+- Vault: CSV import now skips logins that already exist (same site + username + password); validation errors are structured (`reason`/`limit`) and localised; keyboard focus ring on file pickers; a newly issued Recovery Key has Copy + "I have saved it" and is cleared when the dialog closes; a stale tab flips to the unlock screen.
+- Live browser QA report: [`reminders/LAPORAN_QA.md`](./reminders/LAPORAN_QA.md).
+
+### Fixed
+- Navbar: the reminder bell no longer pushes the hamburger off-screen below ~423 px.
+- Contrast: white-on-`orange-600` CTAs raised to `orange-700` (WCAG AA).
+
+### Security
+- Tauri: Content-Security-Policy enabled (was `null`).
+- FFmpeg core and Tesseract worker/core/language data are now self-hosted (`scripts/sync-vendor-assets.mjs`, runs on `postinstall`/`predev`/`prebuild`) — no runtime CDN loads. `NEXT_PUBLIC_FFMPEG_CORE_URL` can override for hosts with a < 32 MB per-file limit.
+- Android: `allowBackup="false"` + `data_extraction_rules.xml` (no cloud backup or device-to-device transfer of app storage).
+
 ## [0.2.9] - 2026-11-30
 
 ### Added & Changed

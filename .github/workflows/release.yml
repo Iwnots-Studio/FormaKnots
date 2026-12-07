@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.2.9)"
+        description: "Release tag (e.g. v0.2.10)"
         required: true
-        default: "v0.2.9"
+        default: "v0.2.10"
 
 permissions:
   contents: write
@@ -140,3 +140,32 @@ jobs:
           path: |
             apps/mobile/android/app/build/outputs/apk/release/*.apk
             apps/mobile/android/app/build/outputs/bundle/release/*.aab
+
+  publish-release:
+    needs: [build-desktop, build-android]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Create GitHub Release with notes and checksums
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          mkdir -p release-assets
+          find dist -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.apk' -o -name '*.aab' \) -exec cp {} release-assets/ \;
+          (cd release-assets && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          NOTES="docs/releases/${TAG}.md"
+          if [ ! -f "$NOTES" ]; then echo "Release notes $NOTES not found" >&2; exit 1; fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "FormaKnot $TAG" --notes-file "$NOTES"
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* --target "$GITHUB_SHA" --title "FormaKnot $TAG" --notes-file "$NOTES"
+          fi

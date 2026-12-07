@@ -1,6 +1,6 @@
 {
   "name": "formaknot-mobile",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "private": true,
   "description": "FormaKnot by IWNOTS Mobile & Tablet App (Capacitor Android + iOS/iPadOS)",
   "scripts": {
