@@ -332,3 +332,14 @@ This file maintains a transparent, chronological record of all research, plannin
   - tsc and eslint are clean.
   - Browser runs of QR, ID photo (red background, nine 3×4 on 4R), photo prints (two 4R on A4), labels, year calendar and handwriting paper. The output PDFs were rendered and checked by eye.
 - **Not verified**: printing on real printers or label stock; background swap on real portraits (it is a heuristic matte); Tauri and Android builds.
+- **Scan pack** (`lib/scan/image.ts`, `lib/kit/scan.ts`):
+  - Plain RGBA image code with no new dependencies. Page detection uses an Otsu mask, then the largest region, then its extreme corners. It is followed by a homography warp (bilinear), shadow removal by dividing by a box-blurred background, and an adaptive black-and-white threshold.
+  - Ink extraction for signatures.
+  - Smart page cuts, measured against the edge background colour.
+  - Four tools are registered under existing categories (to-pdf, media-image). There are now 75 tools.
+- **Bug caught (scan)**: long screenshots were cut inside light chat bubbles, because the bubble fill counted as empty. Cuts are now measured against the background taken from the left and right edges. A regression test covers it.
+- **Verified (scan)**:
+  - 8 unit tests: homography corners, page detection on a tilted page, warp orientation, black-and-white under a shadow, cuts between lines and bubbles, trim and crop, ink alpha and colour.
+  - Browser runs on generated photos: a tilted page on a wooden table with a shadow, ID card front and back with a note, a signature under a gradient shadow, and a 7200 px chat capture. The outputs were rendered and checked by eye.
+- **A3+ 32×48 cm** added on request (separate commit).
+- **Not verified (scan)**: real phone photos with cluttered backgrounds. Detection there falls back to the whole frame, and the result says how many pages were found. The warp runs on the main thread, not in a Web Worker. Manual corner dragging and OCR in the scan flow are not built.

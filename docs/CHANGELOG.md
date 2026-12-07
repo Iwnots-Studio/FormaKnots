@@ -20,6 +20,11 @@
     - QR codes (Wi-Fi, contact card, WhatsApp) and barcodes (Code 128, EAN-13) as PDF, SVG or PNG.
     - Printable paper in nine rulings, including Indonesian handwriting practice.
     - Calendars, weekly planners, habit trackers and checklists, in Indonesian or English.
+  - **Scan pack (4 tools)**, all running in the browser:
+    - Photo to clean scan: finds the page edges in a phone photo, straightens the perspective, removes shadows (Clean, Black & white, Gray, Vivid) and saves a multi-page PDF or JPGs.
+    - ID card copy: front and back at real ID-1 size (85.6×54 mm) on one A4 or F4 page, with an optional diagonal "only for …" note.
+    - Signature extractor: a photo of a signature becomes a transparent PNG in black, blue or the original ink.
+    - Long screenshot to pages: trims margins and cuts receipts, chats and web captures into A4 pages between lines and bubbles.
 - Paper sizes 3R, 4R and 5R, plus **A3+ (32×48 cm)**, the sheet digital print shops commonly use. It is in Print Studio, the pipeline print step and every Make tool that picks a sheet.
 
 ### Fixed
