@@ -53,7 +53,7 @@ Perangkat A (tuan rumah)                         Perangkat B (penyambung)
 
 Pesan kontrol berupa JSON kecil, data item berupa chunk biner.
 
-1. `HELLO {v:1, device, domains[], app}`: kedua sisi mengirim; domain yang dipakai = irisan, dan hanya yang diaktifkan pengguna.
+1. `HELLO {v:1, device, domains[]}`: kedua sisi mengirim; domain yang dipakai = irisan, dan hanya yang diaktifkan pengguna.
 2. Per domain: `MANIFEST {domain, entries:[{id, ts, del?, size?}]}`.
 3. Setiap sisi menghitung `want` (id yang di sisi lain lebih baru), lalu `WANT {domain, ids}`.
 4. Pengirim membalas `ITEM {domain, id, ts, del, size, sha256}` + chunk + akhir; penerima memeriksa sha256, lalu `apply`.
@@ -65,14 +65,14 @@ Penggabungan (`decide`): bandingkan `ts` (ISO); tombstone vs item hidup dengan `
 
 | Domain | ID item | `ts` | Payload | Catatan |
 | :--- | :--- | :--- | :--- | :--- |
-| **Brankas** | id record + `__header__` | `updatedAt` record / header | `EncryptedRecord` / header (tanpa `quick`) | Ciphertext murni. Brankas harus terkunci (halaman /sync tidak memuat sesi brankas). Hanya Windows/Android. |
+| **Brankas** | id record + `~header` | `updatedAt` record / header | `EncryptedRecord` / header (tanpa `quick`) | Ciphertext murni. Brankas harus terkunci (halaman /sync tidak memuat sesi brankas). Hanya Windows/Android. |
 | **Pengingat** | id pengingat | `updatedAt` | JSON | Tidak terenkripsi (sama seperti di penyimpanan lokal). Perlu muat ulang aplikasi setelahnya. |
-| **Preset & pengaturan** | kunci (`custom_presets`, `reminder_prefs`) | stempel waktu lokal per kunci | JSON | Hanya daftar putih; bahasa/tema/token worker **tidak** ikut. |
+| **Preset & pengaturan** | `preset:<id>` per preset kustom, dan `prefs:reminders` | `createdAt` preset; cap waktu `formaknot_reminder_prefs_ts` untuk preferensi | JSON | Hanya daftar putih; bahasa/tema/token worker **tidak** ikut. |
 | **Riwayat** | id riwayat | `createdAt` | metadata + blob | Tidak terenkripsi dan bisa besar: **mati secara bawaan**, batas 25 MB per item, tampilkan total sebelum jalan. Ekspor sensitif memang tidak masuk riwayat. |
 
 ### Tombstone
 
-Pengingat, preset, dan riwayat belum punya penanda hapus. Ditambah DB kecil `formaknot_sync` (`tombstones`: `domain:id → deletedAt`). Jalur hapus yang ada mencatatnya. Item hidup dengan `ts` lebih baru dari tombstone menang (item dibuat ulang).
+Pengingat, preset, dan riwayat belum punya penanda hapus. Ditambah DB kecil `formaknot_sync` (`tombstones`: `domain:id → deletedAt`, disimpan 180 hari). Jalur hapus yang ada mencatatnya. Item hidup dengan `ts` lebih baru dari tombstone menang (item dibuat ulang).
 
 ### Identitas brankas
 
@@ -117,15 +117,18 @@ Konsekuensi yang diterima: salinan ciphertext ada di perangkat kedua (sama seper
 
 ```
 frontend/src/lib/sync/
-  types.ts  merge.ts  tombstones.ts  secureChannel.ts  protocol.ts  signaling.ts  webrtc.ts  copy.ts
+  types.ts  merge.ts  tombstones.ts  secureChannel.ts  protocol.ts  signaling.ts  webrtc.ts  camera.ts  session.ts  copy.ts  testing.ts
   adapters/{vault,reminders,settings,history}.ts
-frontend/src/components/sync/   SyncApp.tsx  QrCode.tsx  QrScanner.tsx
+frontend/src/components/sync/   SyncApp.tsx  SyncScope.tsx  SyncReportView.tsx  QrCode.tsx  QrScanner.tsx
 frontend/src/app/sync/page.tsx
 ```
 
 Pemisahan: `protocol.ts` murni TypeScript di atas antarmuka `Transport` sehingga diuji dengan kanal in-memory tanpa WebRTC.
 
 ## 9. Pengujian
+
+Panduan lengkap: [`PANDUAN_PENGEMBANG.md`](./PANDUAN_PENGEMBANG.md). Skenario uji perangkat nyata (belum dijalankan): [`CHECKLIST_UJI_PERANGKAT.md`](./CHECKLIST_UJI_PERANGKAT.md).
+
 
 - Unit: `decide`, tombstone, secureChannel (tamper, replay), signaling (HMAC salah ditolak, kompresi bolak-balik).
 - Integrasi: dua sesi + adapter in-memory (campur, hapus, konflik, chunk besar); adapter brankas dengan `IdbVaultRepository` (adopsi, gabung, konflik).

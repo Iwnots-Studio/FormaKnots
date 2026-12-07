@@ -1,6 +1,6 @@
 [package]
 name = "formaknot-desktop"
-version = "0.2.10"
+version = "0.3.0"
 description = "FormaKnot by IWNOTS — Privacy-First Converter, Compressor & PDF Studio Desktop"
 authors = ["IWNOTS (Innovative Web and Network Oriented Technology Studio)"]
 edition = "2021"

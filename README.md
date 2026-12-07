@@ -6,11 +6,12 @@
 
 ---
 
-## Live Preview (`v0.2.9`)
+## Live Preview (`v0.3.0`)
 
 > **[Open Complete All-Pages Visual Preview Gallery (`32` Live Screenshots) → `docs/PREVIEW.md`](./docs/PREVIEW.md)**
 
 > **Brankas (password, API key, TOTP — Windows & Android) → [`docs/vault/README.md`](./docs/vault/README.md)**
+> **Sinkronisasi antar perangkat (WiFi + QR, tanpa server) → [`docs/sync/README.md`](./docs/sync/README.md)**
 > Covers every route (`/`, `/studio`, `/pipeline`, `/history`, `/privacy`, `/compare/formaknot-vs-smallpdf`) and representative live tool runs across all **7** categories.
 
 ### 1. Launcher, Dark Mode & Most Popular Dashboard (`40` Tools in `Most Popular` + `7` Categories)
@@ -135,32 +136,32 @@ docker compose up --build
 
 ### Option C — Native Desktop (`.exe` / `.zip`), Tablet & Android Mobile (`.apk` / `.aab`)
 
-> **[Download Prebuilt Releases (`v0.2.9`) on GitHub](https://github.com/Iwnots-Studio/FormaKnots/releases/tag/v0.2.9)** · **[Full End-User & Developer Installation Guide → `docs/INSTALL.md`](./docs/INSTALL.md)**
+> **[Download Prebuilt Releases (`v0.3.0`) on GitHub](https://github.com/Iwnots-Studio/FormaKnots/releases/tag/v0.3.0)** · **[Full End-User & Developer Installation Guide → `docs/INSTALL.md`](./docs/INSTALL.md)**
 
-| Release Binary (`v0.2.9`) | Format | Size | Notes |
-| :--- | :--- | :---: | :--- |
-| **`FormaKnot-v0.2.9-windows-x64-setup.exe`** | Windows x64 NSIS Installer | `291.21 MB` | Full offline suite (Tauri v2 + bundled FastAPI & FFmpeg sidecar + OS file associations) |
-| **`FormaKnot-v0.2.9-windows-x64-portable.zip`** | Windows x64 Portable Archive | `294.53 MB` | Extract & run `FormaKnot.exe` alongside `formaknot-worker.exe` (zero install) |
-| **`FormaKnot-v0.2.9-android-release.apk`** | Android Signed Release APK | `5.47 MB` | **32/40 tools + Studio + Pipeline on-device**, configurable Save-to-Folder & Share buttons |
-| **`FormaKnot-v0.2.9-android-release.aab`** | Android App Bundle | `5.30 MB` | Play Store-ready bundle; **iOS/iPadOS** Xcode project ready in `apps/mobile/ios/App/` |
-| **`SHA256SUMS.txt`** | Checksums | `423 B` | SHA-256 verification digests for all release assets |
+| Release Asset (`v0.3.0`) | Format | Notes |
+| :--- | :--- | :--- |
+| **`FormaKnot_0.3.0_x64-setup.exe`** | Windows x64 NSIS Installer | Full offline suite (Tauri v2 + bundled FastAPI & FFmpeg sidecar + OS file associations) |
+| **`FormaKnot_0.3.0_aarch64.dmg`** | macOS (Apple Silicon) | Tauri v2 build from CI |
+| **`FormaKnot_0.3.0_amd64.AppImage`** / **`.deb`** | Linux x64 | Tauri v2 build from CI |
+| **`app-release.apk`** / **`app-release.aab`** | Android APK / App Bundle | **32/40 tools + Studio + Pipeline on-device**, Vault, Reminders, device sync; iOS/iPadOS Xcode project in `apps/mobile/ios/App/` |
+| **`SHA256SUMS.txt`** | Checksums | SHA-256 digests for every asset (file names and sizes are listed on the release page) |
 
 Build from source:
-- **Windows Desktop Release (NSIS Setup + Portable ZIP)**:
+- **Windows Desktop Release (NSIS Setup)**:
   ```powershell
   cd backend && .\.venv\Scripts\python.exe scripts\build_sidecar.py
   cd ..\apps\desktop && npm install
-  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version "0.2.9"
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version "0.3.0"
   ```
 - **Android Signed Release APK/AAB & iOS/iPadOS (`apps/mobile/ios/`)**:
   ```powershell
   cd apps\mobile && npm install
-  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version "0.2.9"
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version "0.3.0"
   ```
 
 ---
 
-## Verification Status (`v0.2.9`)
+## Verification Status (`v0.2.9` baseline; v0.3.0 sync suite below)
 
 | Layer | Command | Verified Result |
 | :--- | :--- | :--- |
@@ -170,6 +171,7 @@ Build from source:
 | **Web & Native Builds** | `npm run build` · `npm run build:native` | **`49` web routes** + synced **`frontend/out/`** static export (`49` routes) |
 | **Desktop & Android Releases** | `build-release.ps1` · `apksigner verify` | Windows NSIS (`291.21 MB`) · Portable ZIP (`294.53 MB`) · Signed APK (`5.47 MB`, v1+v2 verified) · AAB (`5.30 MB`) |
 | **E2E & Visual Suite** | `npx playwright test` | **`15 passed`** (`22.1s`) + static `out/` export E2E (**`1 passed`**) & `32` screenshots |
+| **Device Sync (v0.3.0)** | `npx vitest run` · `SYNC_E2E=1 npx playwright test e2e/sync.spec.ts` | **`175 passed`** (whole Vitest suite) · **`2 passed`** (real WebRTC between two Chrome contexts). *Not yet verified on real Windows/Android devices.* |
 
 ---
 
@@ -187,5 +189,5 @@ Build from source:
 | [docs/DESIGN_SYSTEM.md](./docs/DESIGN_SYSTEM.md) | Color tokens, typography (`Inter` + `JetBrains Mono`) & WCAG 2.2 AA rules |
 | [docs/SEO_STRATEGY.md](./docs/SEO_STRATEGY.md) | URL structure, `generateMetadata`, `/compare/formaknot-vs-smallpdf` & JSON-LD schemas |
 | [docs/VALIDATION_REPORT.md](./docs/VALIDATION_REPORT.md) | Responsive (`375px`–`1440px`) visual inspection audit & screenshot evidence |
-| [docs/CHANGELOG.md](./docs/CHANGELOG.md) | Versioned release history (`v0.1.0` → `v0.2.9`) |
+| [docs/CHANGELOG.md](./docs/CHANGELOG.md) | Versioned release history (`v0.1.0` → `v0.3.0`) |
 | [docs/WORKLOG.md](./docs/WORKLOG.md) | Chronological engineering decisions & verification logs |

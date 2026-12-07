@@ -1,4 +1,4 @@
-# FormaKnot by IWNOTS — All-Pages Visual Preview Gallery (`v0.2.9`)
+# FormaKnot by IWNOTS — All-Pages Visual Preview Gallery (`v0.3.0`)
 
 Complete visual preview of **every page and representative tool workspace** in **FormaKnot by IWNOTS** *(Innovative Web and Network Oriented Technology Studio)*, freshly captured live from the built Next.js 16 + FastAPI stack (`./screenshots/`).
 

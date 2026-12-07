@@ -2,22 +2,28 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
+Release notes: [`releases/v0.3.0.md`](./releases/v0.3.0.md). Docs: [`sync/`](./sync/README.md). All package versions aligned at 0.3.0 (web, desktop, mobile, backend); Android `versionCode` 3; service-worker cache `formaknot-shell-v3`.
+
 ### Added
 - **Device sync (`/sync`)**: direct device-to-device synchronisation over Wi-Fi, paired by QR (or pasted text code), no server or cloud. WebRTC DataChannel with serverless signaling (`FK1.`/`FK2.` codes, HMAC-authenticated reply), an extra AES-256-GCM layer keyed from the one-time pairing secret, anti-replay counters, 6-digit confirmation code. Syncs Vault (ciphertext only; a new device adopts the existing vault), Reminders, Presets/settings and (opt-in, ≤25 MB per item) conversion history, using last-writer-wins + tombstones. Docs: [`sync/`](./sync/README.md), ADR-005 (vault ciphertext may travel over the paired channel; plaintext/keys never).
   - Android: `CAMERA` permission (QR scanning). New deps: `qrcode`, `jsqr` (bundled, no CDN).
   - Tests: 24 new Vitest cases (merge, secure channel, signaling, protocol, reminders + vault adapters) and `e2e/sync.spec.ts` (real WebRTC between two Chrome contexts).
-- Vault: quick unlock with fingerprint / face (Android, Keystore-backed via `@capgo/capacitor-native-biometric`) and Windows Hello (WebAuthn passkey + PRF, Tauri). Opt-in from Vault settings; master password required again after 7 days, on password change, or after 5 failed attempts. The quick wrap is device-bound and never included in `.fkvault` backups.
+- Documentation set in [`sync/`](./sync/README.md): user guide, security, developer guide, FAQ/troubleshooting, real-device test checklist; design in [`sync/ARCHITECTURE_SYNC.md`](./sync/ARCHITECTURE_SYNC.md).
 
 ### Fixed
 - Vault: enrolling/revoking quick unlock no longer bumps `header.updatedAt` (it is the sync timestamp of the shared header).
-- Vault: editing an item no longer resets the form every few seconds. Session actions (`getItem`, `getSecret`, `totp`, `quickStatus`) now keep a stable identity; before, each activity tick re-ran the editor's load effect and overwrote typed input with the saved item.
-- Android: bundle `@capacitor/local-notifications` and declare `POST_NOTIFICATIONS` / `SCHEDULE_EXACT_ALARM` so reminders can notify at the OS level while the app is closed (previously only in-app).
+
+### Known limits
+- Sync is not yet verified on real Windows/Android devices (camera permission in WebView2/Capacitor, real Wi-Fi, large history items); see [`sync/CHECKLIST_UJI_PERANGKAT.md`](./sync/CHECKLIST_UJI_PERANGKAT.md). Needs a Wi-Fi network that lets devices reach each other (no TURN fallback). Reminders and history are not encrypted at rest.
 
 ## [0.2.10] - 2026-12-07
 
 Release notes: [`releases/v0.2.10.md`](./releases/v0.2.10.md). Release workflow now publishes the GitHub Release (notes + `SHA256SUMS.txt`); Android `versionCode` bumped to 2; service-worker cache bumped to `formaknot-shell-v2`.
 
 ### Added
+- Vault: quick unlock with fingerprint / face (Android, Keystore-backed via `@capgo/capacitor-native-biometric`) and Windows Hello (WebAuthn passkey + PRF, Tauri). Opt-in from Vault settings; master password required again after 7 days, on password change, or after 5 failed attempts. The quick wrap is device-bound and never included in `.fkvault` backups.
 - Vault documentation set in [`vault/`](./vault/README.md): user guide, security model, developer guide, build & release, FAQ.
 - **Vault (`/vault`) — local, zero-knowledge credential & API key manager (Windows & Android only; disabled on web, ADR-004)**. Design: [`ARCHITECTURE_VAULT_REMINDERS.md`](./ARCHITECTURE_VAULT_REMINDERS.md).
   - Crypto core in `frontend/src/lib/vault/`: Argon2id (`hash-wasm`, device-calibrated, PBKDF2-SHA256 600k fallback) → KEK → random 256-bit Vault Key → HKDF per item → AES-256-GCM with `fkv1|id|rev` AAD; Recovery Key (160-bit, Crockford Base32); TOTP (RFC 6238); offline provider detection; password generator with rejection sampling; local audit (weak / reused / old passwords, expiring / rotation-due API keys); CSV import (Chrome/Edge, Firefox, Bitwarden); encrypted `.fkvault` backup + merge; re-authenticated CSV/`.env` export that bypasses `/history`.
@@ -28,12 +34,14 @@ Release notes: [`releases/v0.2.10.md`](./releases/v0.2.10.md). Release workflow 
 - **Reminders (M4)** — bell + drawer, local-only, unencrypted IDB `formaknot_reminders`. Docs: [`reminders/`](./reminders/README.md).
   - Domain (`lib/reminders/domain/`): recurrence with anchor-day clamping, quiet hours (cross-midnight), escalation ladder (bell dot → today strip → one calm toast → daily digest → OS notice for *important* only), daily cap + coalescing, snooze presets, `planScheduleAhead`.
   - Vault-derived reminders (expired/expiring API keys, rotation due, weak passwords) use generic wording only; no names/secrets reach the reminders DB.
-  - UI: ReminderBell, TodayStrip, drawer + editor with focus traps, Back button closes the drawer, cross-tab sync, command-palette actions, home card. Android background alarms via an injected Capacitor `LocalNotifications` bridge (**dependency/manifest not added yet, unverified**).
+  - UI: ReminderBell, TodayStrip, drawer + editor with focus traps, Back button closes the drawer, cross-tab sync, command-palette actions, home card. Android background alarms via an injected Capacitor `LocalNotifications` bridge (plugin and manifest permissions were added later in this release, see Fixed; **unverified on a device**).
   - Tests: `noNetwork.test.ts` scans vault sources for network APIs; 145 Vitest cases total.
 - Vault: CSV import now skips logins that already exist (same site + username + password); validation errors are structured (`reason`/`limit`) and localised; keyboard focus ring on file pickers; a newly issued Recovery Key has Copy + "I have saved it" and is cleared when the dialog closes; a stale tab flips to the unlock screen.
 - Live browser QA report: [`reminders/LAPORAN_QA.md`](./reminders/LAPORAN_QA.md).
 
 ### Fixed
+- Vault: editing an item no longer resets the form every few seconds. Session actions (`getItem`, `getSecret`, `totp`, `quickStatus`) now keep a stable identity; before, each activity tick re-ran the editor's load effect and overwrote typed input with the saved item.
+- Android: bundle `@capacitor/local-notifications` and declare `POST_NOTIFICATIONS` / `SCHEDULE_EXACT_ALARM` so reminders can notify at the OS level while the app is closed (previously only in-app).
 - Navbar: the reminder bell no longer pushes the hamburger off-screen below ~423 px.
 - Contrast: white-on-`orange-600` CTAs raised to `orange-700` (WCAG AA).
 

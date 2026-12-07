@@ -1,42 +1,47 @@
-# Sinkronisasi antar perangkat
+# Sinkronisasi antar perangkat — Dokumentasi
 
-Samakan data FormaKnot di dua perangkat milikmu **langsung lewat WiFi** (WebRTC). Tanpa akun, server, atau cloud. Rancangan lengkap: [`ARCHITECTURE_SYNC.md`](./ARCHITECTURE_SYNC.md).
+Fitur **Sinkron** (`/sync`) menyamakan data FormaKnot di dua perangkat milikmu **langsung lewat WiFi** (WebRTC), dipasangkan dengan kode QR. Tanpa akun, tanpa server, tanpa cloud.
 
-## Panduan pengguna
+> Status per 2026-12-07 (v0.3.0): **fitur selesai dan teruji otomatis** (protokol, kanal aman, WebRTC asli antar dua konteks Chrome, QR bolak-balik). **Belum diuji di perangkat Windows/Android sungguhan** (izin kamera di WebView2/Capacitor, WiFi nyata). Checklist uji perangkat nyata: [CHECKLIST_UJI_PERANGKAT.md](./CHECKLIST_UJI_PERANGKAT.md).
 
-1. Hubungkan kedua perangkat ke **WiFi yang sama** (bukan WiFi tamu / yang mengisolasi perangkat).
-2. Di kedua perangkat buka **Sinkron** (menu atas atau Ctrl+K), lalu centang data yang ingin disamakan:
-   Brankas (hanya Windows/Android), Pengingat, Preset & pengaturan, Riwayat konversi (mati bawaan, berkas >25 MB dilewati).
-3. Perangkat pertama: **Tampilkan kode di perangkat ini**. Muncul QR "Langkah 1".
-4. Perangkat kedua: **Pindai kode dari perangkat lain**, arahkan kamera ke QR itu. (Tanpa kamera: salin kode teks dan tempel.)
-5. Perangkat kedua kini menampilkan QR "Langkah 2". Pindai dari perangkat pertama (**Pindai dengan kamera**) atau tempel kodenya.
-6. Kedua layar menampilkan **angka 6 digit**. Pastikan sama persis, lalu tekan **Sama, mulai sinkronisasi** di keduanya.
-7. Selesai: laporan menunjukkan diterima/dikirim/diterapkan/dilewati per jenis data. Tekan **Muat ulang aplikasi** bila pengingat/pengaturan berubah.
+## Peta dokumen
 
-### Aturan penggabungan
-- Perubahan terbaru menang per item. Penghapusan dibawa ke perangkat lain, kecuali item itu diubah lebih baru setelahnya.
-- **Brankas**: perangkat baru mengadopsi brankas perangkat lama dan dibuka dengan **password master yang sama**. Jika kedua perangkat sudah punya brankas *berbeda*, tidak ada yang ditimpa; gunakan ekspor/impor `.fkvault`.
-- Bahasa, tema, token worker, dan sakelar notifikasi sistem tetap per perangkat.
+| Dokumen | Untuk siapa | Isi |
+| :--- | :--- | :--- |
+| [PANDUAN_PENGGUNA.md](./PANDUAN_PENGGUNA.md) | Pengguna akhir | Langkah pairing, apa yang disinkronkan, aturan penggabungan, contoh skenario |
+| [KEAMANAN.md](./KEAMANAN.md) | Pengguna & auditor | Lapisan enkripsi, apa yang dilindungi dan **yang tidak**, risiko yang diketahui |
+| [PANDUAN_PENGEMBANG.md](./PANDUAN_PENGEMBANG.md) | Pengembang | Struktur kode, protokol, format data, cara menambah jenis data, pengujian |
+| [FAQ_TROUBLESHOOTING.md](./FAQ_TROUBLESHOOTING.md) | Semua | Pertanyaan umum dan perbaikan masalah koneksi |
+| [CHECKLIST_UJI_PERANGKAT.md](./CHECKLIST_UJI_PERANGKAT.md) | Penguji/rilis | Skenario uji manual di Windows + Android yang belum pernah dijalankan |
+| [ARCHITECTURE_SYNC.md](./ARCHITECTURE_SYNC.md) | Pengembang/auditor | Dokumen desain asli: opsi yang ditolak, protokol, model ancaman, ADR-005 |
 
-### Jika gagal
-| Gejala | Penyebab umum | Tindakan |
-| :-- | :-- | :-- |
-| "Tidak bisa terhubung" | WiFi mengisolasi klien / jaringan tamu / VPN aktif | Pakai WiFi lain atau hotspot ponsel; matikan VPN |
-| Kamera tidak muncul | Izin kamera ditolak | Izinkan kamera, atau tempel kode teks |
-| "Kode tidak valid" | Salah salin / kode lama | Mulai ulang dari perangkat pertama (kode berlaku satu sesi) |
-| Angka 6 digit berbeda | Bukan pasangan yang sama | **Batal**, mulai ulang |
+## Ringkasan
 
-## Untuk pengembang
+- **Pairing dua langkah dengan QR.** Perangkat pertama menampilkan QR, perangkat kedua memindainya lalu menampilkan QR balasan, perangkat pertama memindai balasan itu. Kedua layar menampilkan angka 6 digit yang harus sama.
+- **Yang disinkronkan** (kamu pilih): Brankas (tetap terenkripsi), Pengingat, Preset & pengaturan, Riwayat konversi (mati bawaan).
+- **Penggabungan:** perubahan terbaru menang per item; penghapusan ikut terbawa.
+- **Enkripsi dua lapis:** DTLS bawaan WebRTC + AES-256-GCM aplikasi dengan kunci dari rahasia di dalam QR.
+- **Tanpa server:** `iceServers` kosong, tidak ada STUN/TURN, tidak ada permintaan keluar.
 
-```
-frontend/src/lib/sync/
-  types.ts merge.ts tombstones.ts secureChannel.ts protocol.ts signaling.ts webrtc.ts camera.ts session.ts copy.ts testing.ts
-  adapters/{vault,reminders,settings,history}.ts
-frontend/src/components/sync/  SyncApp SyncScope SyncReportView QrCode QrScanner
-frontend/src/app/sync/page.tsx
-```
-- Tambah jenis data baru: implementasikan `DomainAdapter` (`manifest/read/apply`, opsional `preflight`, `maxItemBytes`), daftarkan di `session.ts`, tambah teks di `copy.ts`.
-- Jalur hapus data yang belum punya penanda hapus **wajib** memanggil `recordTombstone(domain, id)` (`lib/sync/tombstones.ts`).
-- Tes: `npx vitest run src/__tests__/sync` (protokol, kanal aman, signaling, adapter pengingat & brankas). E2E WebRTC asli:
-  `SYNC_E2E=1 npx playwright test e2e/sync.spec.ts` terhadap server yang berjalan (set `CHROME_PATH` bila perlu).
-- Jangan menambah `iceServers` (STUN/TURN): itu akan membuat permintaan keluar dan melanggar tujuan "tanpa server".
+## Platform
+
+| Platform | Sinkron | Catatan |
+| :--- | :--- | :--- |
+| Windows (Tauri) | Ya | Termasuk Brankas |
+| Android (Capacitor) | Ya | Perlu izin kamera untuk memindai QR (opsional, ada alur tempel kode); termasuk Brankas |
+| Web & PWA | Sebagian | Pengingat, preset/pengaturan, riwayat. **Brankas tidak ditawarkan** (ADR-004) |
+| iOS, macOS, Linux | Belum diuji | Kode yang sama, tetapi belum diverifikasi |
+
+## Belum ada (jangan diandalkan)
+
+- Perangkat ketiga otomatis atau sinkron latar belakang: sinkronisasi selalu dijalankan manual, berpasangan.
+- Jalur cadangan jika WiFi mengisolasi perangkat (tidak ada TURN): gunakan ekspor/impor `.fkvault` untuk Brankas.
+- Penggabungan dua brankas yang berbeda: dilaporkan sebagai konflik, tidak ada yang ditimpa.
+- Verifikasi di perangkat nyata (lihat checklist).
+
+## Tautan terkait
+
+- [`../vault/README.md`](../vault/README.md) — Brankas (dan alasan hanya Windows/Android)
+- [`../reminders/README.md`](../reminders/README.md) — Pengingat
+- [`../ARCHITECTURE_VAULT_REMINDERS.md`](../ARCHITECTURE_VAULT_REMINDERS.md) — ADR-004 dan penunjuk ke ADR-005
+- [`../releases/v0.3.0.md`](../releases/v0.3.0.md) — catatan rilis

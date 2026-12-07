@@ -105,13 +105,13 @@ cd backend
 .\.venv\Scripts\python.exe -m pip install -e ".[dev,desktop]"
 .\.venv\Scripts\python.exe scripts/build_sidecar.py
 ```
-2. Build the Tauri v2 Desktop app & NSIS Windows installer + Portable ZIP (`releases/v0.2.9/`):
+2. Build the Tauri v2 Desktop app & NSIS Windows installer (`releases/v0.3.0/`):
 ```powershell
 cd apps\desktop
 npm install
 .\scripts\build-windows.ps1
-# Or stage both NSIS Setup + Portable ZIP into releases/v0.2.9/:
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version "0.2.9"
+# Or stage the NSIS Setup into releases/v0.3.0/:
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version "0.3.0"
 ```
 
 ### Android Phone/Tablet APK & iOS/iPadOS (`apps/mobile/` — Capacitor 7)
@@ -120,10 +120,10 @@ cd apps\mobile
 npm install
 # Debug APK:
 .\scripts\build-android.ps1
-# Signed Release APK + Play Store AAB (staged to releases/v0.2.9/):
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version "0.2.9"
+# Signed Release APK + Play Store AAB (staged to releases/v0.3.0/):
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-release.ps1 -Version "0.3.0"
 ```
-Output APK: `apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk` (debug) or `releases/v0.2.9/FormaKnot-v0.2.9-android-release.apk` (`5.43 MB` signed release) & `.aab` (`5.26 MB`).
+Output APK: `apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk` (debug) or the release APK/AAB staged under `releases/v0.3.0/` (release builds are about 25 MB since FFmpeg/OCR are bundled).
 For end-user installation instructions, SHA-256 checksum checks, and **iOS / iPadOS (`.ipa`)** Xcode build steps, see [`docs/INSTALL.md`](./INSTALL.md).
 
 ---

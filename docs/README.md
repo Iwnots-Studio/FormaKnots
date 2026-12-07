@@ -17,6 +17,6 @@ Welcome to the central technical documentation for **FormaKnot** by **IWNOTS** *
 | [VALIDATION_REPORT.md](./VALIDATION_REPORT.md) | Multi-breakpoint (`375px`–`1440px`) Light/Dark visual verification audit and Playwright E2E evidence. |
 | [vault/README.md](./vault/README.md) | **Brankas (Password, API Key, TOTP)** — panduan pengguna, keamanan, panduan pengembang, build & rilis, FAQ. Desain: [ARCHITECTURE_VAULT_REMINDERS.md](./ARCHITECTURE_VAULT_REMINDERS.md). |
 | [reminders/README.md](./reminders/README.md) | **Pengingat** — panduan pengguna, panduan pengembang, dan laporan QA browser (Brankas + Pengingat). |
-| [sync/README.md](./sync/README.md) | **Sinkronisasi antar perangkat** — panduan pengguna, panduan pengembang, dan [arsitektur + model ancaman](./sync/ARCHITECTURE_SYNC.md) (WebRTC + QR, tanpa server). |
+| [sync/README.md](./sync/README.md) | **Sinkronisasi antar perangkat (v0.3.0)** — [panduan pengguna](./sync/PANDUAN_PENGGUNA.md), [keamanan](./sync/KEAMANAN.md), [panduan pengembang](./sync/PANDUAN_PENGEMBANG.md), [FAQ](./sync/FAQ_TROUBLESHOOTING.md), [checklist uji perangkat nyata](./sync/CHECKLIST_UJI_PERANGKAT.md), dan [arsitektur + model ancaman](./sync/ARCHITECTURE_SYNC.md) (WebRTC + QR, tanpa server). |
 | [WORKLOG.md](./WORKLOG.md) | Transparent chronological log of all research, skills applied, files created/modified, test outputs, and fixes. |
 | [CHANGELOG.md](./CHANGELOG.md) | Versioned milestone release summary. |

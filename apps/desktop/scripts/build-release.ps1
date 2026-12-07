@@ -1,5 +1,5 @@
 param(
-  [string]$Version = "0.2.10",
+  [string]$Version = "0.3.0",
   [switch]$RebuildSidecar,
   [switch]$SkipTauriBuild
 )
