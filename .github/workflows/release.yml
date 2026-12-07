@@ -109,6 +109,9 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # Default packages include the removed "tools" package, which fails with cmdline-tools 16.
+          packages: ""
 
       - name: Export static frontend & sync Capacitor Android
         working-directory: apps/mobile
