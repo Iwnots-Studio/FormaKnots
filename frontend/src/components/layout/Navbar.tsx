@@ -6,6 +6,7 @@ import { useState } from "react";
 import {
   FileStack,
   History,
+  KeyRound,
   Layers,
   Menu,
   Moon,
@@ -17,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { useAppPrefs } from "@/lib/i18n/I18nProvider";
+import { ReminderBell } from "@/components/reminders/ReminderBell";
 
 export function Navbar() {
   const pathname = usePathname();
@@ -29,6 +31,7 @@ export function Navbar() {
     { href: "/studio", label: t.navStudio, icon: FileStack },
     { href: "/pipeline", label: t.navPipeline, icon: Workflow },
     { href: "/history", label: t.navHistory, icon: History },
+    { href: "/vault", label: t.navVault, icon: KeyRound },
     { href: "/compare/formaknot-vs-smallpdf", label: t.navCompare, icon: Shield },
   ];
 
@@ -40,12 +43,13 @@ export function Navbar() {
       >
         <Link
           href="/"
+          aria-label="FormaKnot"
           className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
         >
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white">
             <Layers className="h-5 w-5" aria-hidden="true" />
           </span>
-          <span className="flex flex-col leading-none">
+          <span className="hidden flex-col leading-none min-[380px]:flex">
             <span className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50">
               Forma<span className="text-blue-600 dark:text-blue-400">Knot</span>
             </span>
@@ -78,12 +82,13 @@ export function Navbar() {
         </div>
 
         {/* Right Utility Controls */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 sm:gap-2">
+          <ReminderBell />
           <button
             type="button"
             onClick={() => window.dispatchEvent(new Event("formaknot:open-command-palette"))}
             aria-label="Open quick command palette (Ctrl+K)"
-            className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+            className="hidden min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-600 sm:inline-flex hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
           >
             <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="hidden md:inline font-mono text-[11px]">Ctrl+K</span>
@@ -141,6 +146,17 @@ export function Navbar() {
       {mobileOpen && (
         <div className="border-t border-slate-200 bg-white px-4 py-3 xl:hidden dark:border-slate-800 dark:bg-slate-950">
           <div className="flex flex-col gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                window.dispatchEvent(new Event("formaknot:open-command-palette"));
+              }}
+              className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-700 transition-colors duration-200 hover:bg-slate-100 sm:hidden dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <Search className="h-4 w-4" aria-hidden="true" />
+              {locale === "id" ? "Pencarian cepat" : "Quick search"}
+            </button>
             {navLinks.map((item) => {
               const active = pathname === item.href;
               const Icon = item.icon;

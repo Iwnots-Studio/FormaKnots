@@ -82,7 +82,7 @@ export function HeroSmartDropzone() {
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-orange-600 px-6 text-sm font-semibold text-white transition-colors duration-200 hover:bg-orange-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
+              className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-orange-700 px-6 text-sm font-semibold text-white transition-colors duration-200 hover:bg-orange-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
             >
               <FolderUp className="h-4 w-4" aria-hidden="true" />
               {t.browseFiles}

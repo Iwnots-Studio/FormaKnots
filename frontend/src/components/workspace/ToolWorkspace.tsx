@@ -2400,7 +2400,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-orange-600 px-5 text-sm font-semibold text-white hover:bg-orange-700"
+              className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-orange-700 px-5 text-sm font-semibold text-white hover:bg-orange-800"
             >
               <FolderPlus className="h-4 w-4" aria-hidden="true" />
               {files.length > 0 && tool.multiple
@@ -4087,7 +4087,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
                 onPrepareExport={buildBatchZipPayload}
                 downloadLabel={t.downloadAllZip}
                 downloadIcon={<Archive className="h-4 w-4" aria-hidden="true" />}
-                primaryButtonClassName="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-orange-600 px-4 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-60"
+                primaryButtonClassName="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-orange-700 px-4 text-sm font-semibold text-white hover:bg-orange-800 disabled:opacity-60"
               />
             )}
           </div>

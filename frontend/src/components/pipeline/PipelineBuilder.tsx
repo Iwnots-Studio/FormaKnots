@@ -390,7 +390,7 @@ export function PipelineBuilder() {
               <button
                 type="button"
                 onClick={() => inputRef.current?.click()}
-                className="flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 text-sm font-semibold text-white hover:bg-orange-700"
+                className="flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg bg-orange-700 px-4 text-sm font-semibold text-white hover:bg-orange-800"
               >
                 <FolderUp className="h-4 w-4" />
                 Add Source Files ({files.length})

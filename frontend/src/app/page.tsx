@@ -2,6 +2,8 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2, Cpu, Eye, ShieldCheck, Workflow } from "lucide-react";
 import { HeroSmartDropzone } from "@/components/home/HeroSmartDropzone";
 import { ToolCategoryGrid } from "@/components/home/ToolCategoryGrid";
+import { PersonalSpaceSection } from "@/components/home/PersonalSpaceSection";
+import { TodayStrip } from "@/components/reminders/TodayStrip";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { TOOLS_REGISTRY } from "@/lib/tools/registry";
 
@@ -55,8 +57,10 @@ export default function HomePage() {
   return (
     <>
       <JsonLd data={jsonLd} />
+      <TodayStrip />
       <HeroSmartDropzone />
       <ToolCategoryGrid />
+      <PersonalSpaceSection />
 
       {/* Differentiator Highlights Section (SEO & GEO Structured Summary) */}
       <section className="border-t border-slate-200 bg-white py-14 dark:border-slate-800 dark:bg-slate-950">

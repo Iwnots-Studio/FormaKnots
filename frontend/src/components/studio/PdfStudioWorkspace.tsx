@@ -569,7 +569,7 @@ export function PdfStudioWorkspace() {
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-orange-600 px-4 text-sm font-semibold text-white hover:bg-orange-700"
+            className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-orange-700 px-4 text-sm font-semibold text-white hover:bg-orange-800"
           >
             <FolderUp className="h-4 w-4" />
             {pdfFile ? "Change PDF" : "Open PDF"}
