@@ -2,6 +2,8 @@ import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type { Reminder, ReminderPrefs } from "./domain/types";
 import { DEFAULT_PREFS } from "./domain/types";
 import { parseHHMM } from "./domain/quietHours";
+import { recordTombstone, recordTombstones } from "@/lib/sync/tombstones";
+import { writePrefsTs } from "./prefsStamp";
 
 /**
  * Reminders live in their own database so they still work while the vault is locked.
@@ -47,14 +49,19 @@ export const idbReminderRepository: ReminderRepository = {
   },
   async remove(id) {
     await (await db()).delete("reminders", id);
+    await recordTombstone("reminders", id);
   },
   async removeMany(ids) {
     const d = await db();
     const tx = d.transaction("reminders", "readwrite");
     await Promise.all([...ids.map((id) => tx.store.delete(id)), tx.done]);
+    await recordTombstones("reminders", ids);
   },
   async clear() {
-    await (await db()).clear("reminders");
+    const d = await db();
+    const ids = (await d.getAllKeys("reminders")) as string[];
+    await d.clear("reminders");
+    await recordTombstones("reminders", ids);
   },
 };
 
@@ -88,6 +95,7 @@ export function loadPrefs(): ReminderPrefs {
 export function savePrefs(p: ReminderPrefs): void {
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify(p));
+    writePrefsTs();
   } catch {
     /* storage unavailable: keep in-memory value only */
   }

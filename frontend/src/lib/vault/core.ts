@@ -191,7 +191,7 @@ export async function enrollQuickUnlock(
   try {
     const wrap = await wrapBytes(await quickKek(quickKey), vkBytes, QUICK_AAD);
     const at = (opts.now ?? new Date()).toISOString();
-    return { header: { ...header, quick: { wrap, enrolledAt: at }, updatedAt: at }, quickKeyB64: toB64(quickKey) };
+    return { header: { ...header, quick: { wrap, enrolledAt: at } }, quickKeyB64: toB64(quickKey) };
   } finally {
     wipe(vkBytes);
     wipe(quickKey);
@@ -210,9 +210,14 @@ export async function unlockWithQuickKey(header: VaultHeader, quickKeyB64: strin
   }
 }
 
-export function revokeQuickUnlock(header: VaultHeader, now: Date): VaultHeader {
+/**
+ * Drops the device-local quick block. `updatedAt` is deliberately left alone: it is the sync timestamp of the
+ * *shared* header (wraps/KDF), and a purely local change must never make a header look newer than a
+ * password change made on another device.
+ */
+export function revokeQuickUnlock(header: VaultHeader): VaultHeader {
   if (!header.quick) return header;
   const { quick: _quick, ...rest } = header;
   void _quick;
-  return { ...rest, updatedAt: now.toISOString() };
+  return rest;
 }

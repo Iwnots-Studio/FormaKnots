@@ -1,4 +1,5 @@
 import { openDB, type DBSchema } from "idb";
+import { recordTombstone, recordTombstones } from "@/lib/sync/tombstones";
 
 export interface HistoryRecord {
   id: string;
@@ -57,9 +58,29 @@ export async function listHistoryEntries(): Promise<HistoryRecord[]> {
 export async function deleteHistoryEntry(id: string): Promise<void> {
   const db = await getDb();
   await db.delete("history", id);
+  await recordTombstone("history", id);
 }
 
 export async function clearAllHistory(): Promise<void> {
   const db = await getDb();
+  const ids = (await db.getAllKeys("history")) as string[];
   await db.clear("history");
+  await recordTombstones("history", ids);
+}
+
+export async function getHistoryEntry(id: string): Promise<HistoryRecord | null> {
+  const db = await getDb();
+  return (await db.get("history", id)) ?? null;
+}
+
+/** Insert a record that already has an id and createdAt (used by device sync). */
+export async function putHistoryRecord(rec: HistoryRecord): Promise<void> {
+  const db = await getDb();
+  await db.put("history", rec);
+}
+
+/** Delete without writing a tombstone (sync applies the remote tombstone itself). */
+export async function deleteHistoryEntryQuiet(id: string): Promise<void> {
+  const db = await getDb();
+  await db.delete("history", id);
 }

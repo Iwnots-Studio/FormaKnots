@@ -7,6 +7,7 @@ export interface UiDictionary {
   navPipeline: string;
   navHistory: string;
   navVault: string;
+  navSync: string;
   navCompare: string;
   navPrivacy: string;
   privacyStrictOn: string;
@@ -52,6 +53,7 @@ export const DICTIONARIES: Record<Locale, UiDictionary> = {
     navPipeline: "Pipeline Builder",
     navHistory: "History",
     navVault: "Vault",
+    navSync: "Sync",
     navCompare: "vs Smallpdf",
     navPrivacy: "Privacy",
     privacyStrictOn: "Browser-Only ON",
@@ -96,6 +98,7 @@ export const DICTIONARIES: Record<Locale, UiDictionary> = {
     navPipeline: "Pipeline Builder",
     navHistory: "Riwayat",
     navVault: "Brankas",
+    navSync: "Sinkron",
     navCompare: "vs Smallpdf",
     navPrivacy: "Privasi",
     privacyStrictOn: "Khusus Browser AKTIF",

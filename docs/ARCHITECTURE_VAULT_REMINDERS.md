@@ -94,6 +94,9 @@ Logika (rekurensi, jam tenang, eskalasi) murni TS; **penyampaian** lewat port `N
 | Tauri | `tauri-plugin-notification` + scheduler Rust + tray (opt-in autostart) | Ya, jika opt-in "berjalan di latar belakang" |
 | Capacitor | `@capacitor/local-notifications` (alarm OS, *inexact*) | Ya. iOS maksimal 64 notifikasi tertunda → jadwalkan ≤50 terdekat |
 
+### ADR-005 — Sinkronisasi ciphertext antar perangkat (2026-12-07)
+Aturan "tidak pernah masuk jaringan" dilonggarkan secara terbatas: ciphertext brankas boleh lewat kanal pairing langsung (QR + WebRTC + AES-GCM) antar dua perangkat pengguna. Plaintext/kunci tetap tidak pernah keluar dari worker. Rincian dan ancaman: [`sync/ARCHITECTURE_SYNC.md`](./sync/ARCHITECTURE_SYNC.md) §6a.
+
 ### ADR-004 — Brankas di web: **mati total** (diputuskan 2026-12-06)
 Brankas hanya berjalan di runtime native (`tauri` dan `capacitor`, dicek saat runtime lewat `getPlatformKind()`). Di web — ter-host maupun PWA — halaman `/vault` hanya menampilkan kartu "Brankas tersedia di aplikasi Windows & Android", dan worker kripto tidak pernah dimuat. Satu-satunya pengecualian: `next dev` dengan `NEXT_PUBLIC_VAULT_DEV=1`, hanya untuk pengembangan & e2e, dan diabaikan di build produksi. Pengingat tetap tersedia di web, tetapi opsi "pengingat privat" (yang butuh VK) hanya ada di native.
 

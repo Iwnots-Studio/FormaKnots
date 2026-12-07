@@ -33,7 +33,7 @@
 - `components/workspace/ToolWorkspace.tsx` is 4k+ lines — do not add to it; build new, small components.
 
 ## Security Rules
-- Vault/credential data never goes to the FastAPI worker or any network; crypto lives in `lib/vault/` (see `docs/ARCHITECTURE_VAULT_REMINDERS.md`).
+- Vault/credential data never goes to the FastAPI worker or any server/CDN; crypto lives in `lib/vault/` (see `docs/ARCHITECTURE_VAULT_REMINDERS.md`). Only vault *ciphertext* may move, and only through the paired device-to-device sync channel (`docs/sync/ARCHITECTURE_SYNC.md`, ADR-005): never plaintext, never keys, never `iceServers`.
 - Sensitive exports must not call `addHistoryEntry`.
 - No runtime CDN loads; vendor assets go in `frontend/public/vendor/`.
 

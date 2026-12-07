@@ -2,12 +2,14 @@
 
 ## [Unreleased]
 
-## [Unreleased]
-
 ### Added
+- **Device sync (`/sync`)**: direct device-to-device synchronisation over Wi-Fi, paired by QR (or pasted text code), no server or cloud. WebRTC DataChannel with serverless signaling (`FK1.`/`FK2.` codes, HMAC-authenticated reply), an extra AES-256-GCM layer keyed from the one-time pairing secret, anti-replay counters, 6-digit confirmation code. Syncs Vault (ciphertext only; a new device adopts the existing vault), Reminders, Presets/settings and (opt-in, ≤25 MB per item) conversion history, using last-writer-wins + tombstones. Docs: [`sync/`](./sync/README.md), ADR-005 (vault ciphertext may travel over the paired channel; plaintext/keys never).
+  - Android: `CAMERA` permission (QR scanning). New deps: `qrcode`, `jsqr` (bundled, no CDN).
+  - Tests: 24 new Vitest cases (merge, secure channel, signaling, protocol, reminders + vault adapters) and `e2e/sync.spec.ts` (real WebRTC between two Chrome contexts).
 - Vault: quick unlock with fingerprint / face (Android, Keystore-backed via `@capgo/capacitor-native-biometric`) and Windows Hello (WebAuthn passkey + PRF, Tauri). Opt-in from Vault settings; master password required again after 7 days, on password change, or after 5 failed attempts. The quick wrap is device-bound and never included in `.fkvault` backups.
 
 ### Fixed
+- Vault: enrolling/revoking quick unlock no longer bumps `header.updatedAt` (it is the sync timestamp of the shared header).
 - Vault: editing an item no longer resets the form every few seconds. Session actions (`getItem`, `getSecret`, `totp`, `quickStatus`) now keep a stable identity; before, each activity tick re-ran the editor's load effect and overwrote typed input with the saved item.
 - Android: bundle `@capacitor/local-notifications` and declare `POST_NOTIFICATIONS` / `SCHEDULE_EXACT_ALARM` so reminders can notify at the OS level while the app is closed (previously only in-app).
 

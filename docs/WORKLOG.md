@@ -264,3 +264,11 @@ This file maintains a transparent, chronological record of all research, plannin
 ## 2026-12-07 — Vault quick unlock
 - Worker: optional `header.quick` (VK wrapped under a random quick key, 7-day expiry, revoked on password change, stripped from backups). 6 new tests.
 - Platform adapter `lib/platform/quickUnlock.ts` (Android native biometric, Windows WebAuthn PRF). Not yet verified on real devices; Windows depends on PRF support of the installed Windows Hello/WebView2.
+
+## 2026-12-07 — Device sync (WebRTC + QR)
+- **Design first**: [`sync/ARCHITECTURE_SYNC.md`](./sync/ARCHITECTURE_SYNC.md) (transport options, pairing, secure channel, protocol, per-domain rules, threat model, ADR-005).
+- **Built**: pure-TS protocol over a `Transport` (manifest → want → items, sha256-checked, size-capped, unrequested items refused), `secureChannel` (HKDF + AES-GCM, counters, 16 KiB fragmentation), serverless signaling codes, WebRTC adapter (`iceServers: []`), tombstone store, adapters for vault/reminders/settings/history, `/sync` UI with QR display/scan (qrcode + jsQR/BarcodeDetector), paste fallback, confirmation code, report.
+- **Bugs caught by tests**: frames > 16 KiB would have failed for long manifests (added fragmentation); quick-unlock enroll bumped `header.updatedAt`, letting a local-only change overwrite another device's password change (no longer bumps).
+- **Verified**: Vitest 175/175, tsc + eslint clean, Playwright `e2e/sync.spec.ts` 2/2 against a production build (real DataChannel between two Chrome contexts, fake camera), QR decodes back to the exact code.
+- **Not verified**: real Windows/Android devices, real Wi-Fi (client isolation, mDNS), camera permission flow in WebView2/Capacitor, history sync with large blobs, settings adapter (no unit test; covered only by the preset path in e2e).
+- Local builds in this sandbox need Google Fonts stubbed (no network); `layout.tsx` is unchanged in git.

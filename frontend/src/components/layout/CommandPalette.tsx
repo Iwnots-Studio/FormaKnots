@@ -137,6 +137,18 @@ export function CommandPalette() {
         },
       },
       {
+        id: "page:sync",
+        label: locale === "id" ? "Sinkronisasi antar perangkat (WiFi, QR)" : "Device-to-device sync (Wi-Fi, QR)",
+        sublabel: "/sync",
+        keywords: "sync sinkron sinkronisasi pair pairing qr device perangkat wifi backup",
+        kind: "page",
+        href: "/sync",
+        onSelect: () => {
+          setOpen(false);
+          router.push("/sync");
+        },
+      },
+      {
         id: "page:vault",
         label: locale === "id" ? "Brankas: password, API key & catatan aman" : "Vault: passwords, API keys & secure notes",
         sublabel: "/vault",

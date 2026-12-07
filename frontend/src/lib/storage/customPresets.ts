@@ -1,3 +1,5 @@
+import { recordTombstone } from "@/lib/sync/tombstones";
+
 export interface CustomPreset {
   id: string;
   toolSlug: string;
@@ -49,4 +51,5 @@ export function deleteCustomPreset(id: string): void {
   if (typeof window === "undefined") return;
   const next = listCustomPresets().filter((p) => p.id !== id);
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  void recordTombstone("settings", `preset:${id}`);
 }

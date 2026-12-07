@@ -9,6 +9,7 @@ import {
   KeyRound,
   Layers,
   Menu,
+  RefreshCw,
   Moon,
   Search,
   Shield,
@@ -32,6 +33,7 @@ export function Navbar() {
     { href: "/pipeline", label: t.navPipeline, icon: Workflow },
     { href: "/history", label: t.navHistory, icon: History },
     { href: "/vault", label: t.navVault, icon: KeyRound },
+    { href: "/sync", label: t.navSync, icon: RefreshCw },
     { href: "/compare/formaknot-vs-smallpdf", label: t.navCompare, icon: Shield },
   ];
 

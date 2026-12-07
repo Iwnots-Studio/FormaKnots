@@ -168,7 +168,7 @@ export function createVaultService(repo: VaultRepository, deps: VaultServiceDeps
     async resetPasswordWithRecovery(recoveryKey: string, newPassword: string): Promise<UnlockResult> {
       const h = await loadHeader();
       const changed = await changeMasterPassword(h, { recoveryKey }, newPassword, { kdf: deps.kdf?.(), now: now() });
-      const next = revokeQuickUnlock(changed.header, now());
+      const next = revokeQuickUnlock(changed.header);
       await repo.putHeader(next);
       return loadAll(next, changed.vaultKey);
     },
@@ -260,7 +260,7 @@ export function createVaultService(repo: VaultRepository, deps: VaultServiceDeps
     async changePassword(proof: { password: string } | { recoveryKey: string }, nextPassword: string): Promise<void> {
       const { header: h } = requireUnlocked();
       const changed = await changeMasterPassword(h, proof, nextPassword, { kdf: deps.kdf?.(), now: now() });
-      const next = revokeQuickUnlock(changed.header, now());
+      const next = revokeQuickUnlock(changed.header);
       await repo.putHeader(next);
       header = next;
       vk = changed.vaultKey;
@@ -295,7 +295,7 @@ export function createVaultService(repo: VaultRepository, deps: VaultServiceDeps
 
     async revokeQuick(): Promise<void> {
       const h = await loadHeader();
-      const next = revokeQuickUnlock(h, now());
+      const next = revokeQuickUnlock(h);
       if (next === h) return;
       await repo.putHeader(next);
       if (header) header = next;
