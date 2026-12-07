@@ -190,3 +190,48 @@ describe("output folder naming", () => {
     expect(nextFreeName("README", (n) => n === "README")).toBe("README (1)");
   });
 });
+
+describe("print production+", () => {
+  it("estimates CMYK with grey replacement and reports total ink", async () => {
+    const { rgbToCmyk, separate } = await import("@/lib/kit/prepress");
+    expect(rgbToCmyk(255, 255, 255)).toEqual([0, 0, 0, 0]);
+    expect(rgbToCmyk(0, 0, 0, 1)).toEqual([0, 0, 0, 1]);
+    const [c, m, y, k] = rgbToCmyk(0, 0, 0, 0.6);
+    expect(c + m + y + k).toBeGreaterThan(1.9); // rich black under 60% GCR
+    const px = new Uint8ClampedArray([0, 0, 0, 255, 255, 255, 255, 255]);
+    const { stats } = separate(px, 150);
+    expect(stats.maxTac).toBeGreaterThan(150);
+    expect(stats.overLimitShare).toBe(0.5);
+  });
+
+  it("draws die-cut lines in a CutContour separation", async () => {
+    const prepared = await prepareSources([{ name: "s.pdf", bytes: await samplePdf(1, 50, 50) }], { bleed: { mm: 0, generate: "none" } });
+    const plan = planJob(spec({ mode: "step", sheet: { ...DEFAULT_SPEC.sheet, size: "A4" }, bleed: { mm: 0, generate: "none" }, cut: { shape: "ellipse", offsetMm: 0, radiusMm: 3 } }), prepared.pages);
+    expect(plan.sheets[0].marks.filter((m) => m.kind === "cut").length).toBe(plan.summary.slots);
+    const out = await PDFDocument.load(await renderPlan(plan, prepared.doc));
+    const { PDFArray } = await import("pdf-lib");
+    const seps = out.context
+      .enumerateIndirectObjects()
+      .map(([, o]) => o)
+      .flatMap((o) => (o instanceof PDFArray && o.size() >= 3 ? [o.asArray().slice(0, 3).map(String).join(" ")] : []));
+    expect(seps).toContain("/Separation /CutContour /DeviceCMYK");
+  });
+
+  it("captions each cell with its page name", () => {
+    const pages = [card, card];
+    const plan = planJob(spec({ mode: "nup", cols: 2, rows: 1, scaling: "fit", captions: true, bleed: { mm: 0, generate: "none" } }), pages, "x", ["a.pdf p1", "a.pdf p2"]);
+    const texts = plan.sheets[0].marks.filter((m) => m.kind === "text").map((m) => (m.kind === "text" ? m.text : ""));
+    expect(texts).toEqual(expect.arrayContaining(["a.pdf p1", "a.pdf p2"]));
+  });
+
+  it("writes a readable report PDF", async () => {
+    const { reportPdf } = await import("@/lib/kit/prepress");
+    const blob = await reportPdf("Preflight report · test.pdf", [
+      { text: "Ready to print", tone: "ok" },
+      { heading: "Pages" },
+      { widths: [100, 100], table: [["Page", "Trim"], ...Array.from({ length: 80 }, (_, i) => [String(i + 1), "210 × 297"])] },
+    ]);
+    const doc = await PDFDocument.load(await blob.arrayBuffer());
+    expect(doc.getPageCount()).toBeGreaterThan(1);
+  });
+});

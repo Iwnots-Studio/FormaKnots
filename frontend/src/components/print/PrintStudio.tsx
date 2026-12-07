@@ -165,7 +165,7 @@ export function PrintStudio() {
   }, [files, bleedKey, combineKey, locale]);
 
   const baseName = files[0]?.name.replace(/\.pdf$/i, "") ?? "formaknot";
-  const plan = useMemo(() => (prepared ? planJob(spec, prepared.pages, baseName) : null), [prepared, spec, baseName]);
+  const plan = useMemo(() => (prepared ? planJob(spec, prepared.pages, baseName, prepared.names) : null), [prepared, spec, baseName]);
   const sheetCount = plan?.sheets.length ?? 0;
   const current = plan?.sheets[Math.min(sheetIdx, Math.max(0, sheetCount - 1))];
   const report = useMemo(() => (prepared ? preflight(prepared.doc, spec.bleed.generate === "none" ? spec.bleed.mm : 0) : null), [prepared, spec.bleed]);
@@ -218,7 +218,8 @@ export function PrintStudio() {
     try {
       const t0 = performance.now();
       const name = `${baseName}_${task}.pdf`;
-      const canUseWorker = workerAvailable && !strictBrowserOnly;
+      // Die-cut spot colours are drawn by the browser renderer only.
+      const canUseWorker = workerAvailable && !strictBrowserOnly && !plan.sheets.some((sh) => sh.marks.some((m) => m.kind === "cut"));
       // Worker fallback: it only draws the plan computed here, so output matches the proof.
       const viaWorker = async () => {
         const fd = new FormData();
@@ -624,6 +625,12 @@ export function PrintStudio() {
                 />
                 {spec.scaling === "custom" && <NumberField label={L("Scale", "Skala")} unit="%" value={spec.scalePct} min={5} max={800} onChange={(v) => set("scalePct", v)} />}
                 <Toggle label={L("Auto-rotate to fit more", "Putar otomatis agar muat lebih")} checked={spec.autoRotate} onChange={(v) => set("autoRotate", v)} />
+                <Toggle
+                  label={L("Page names under each cell", "Nama halaman di bawah tiap sel")}
+                  hint={L("For contact and proof sheets", "Untuk lembar kontak dan proof")}
+                  checked={spec.captions}
+                  onChange={(v) => set("captions", v)}
+                />
                 {spec.mode !== "step" && (
                   <Segmented
                     label={L("Page order", "Urutan halaman")}
@@ -792,6 +799,50 @@ export function PrintStudio() {
                         </label>
                       </>
                     )}
+                  </>
+                )}
+              </InspectorSection>
+            )}
+
+            {task !== "combine" && task !== "boxes" && spec.mode !== "tile" && spec.mode !== "booklet" && (
+              <InspectorSection title={L("Die-cut line", "Garis potong (die-cut)")} defaultOpen={spec.cut.shape !== "none"}>
+                <Select
+                  label={L("Shape", "Bentuk")}
+                  value={spec.cut.shape}
+                  onChange={(e) => setSpec((prev) => ({ ...prev, cut: { ...prev.cut, shape: e.target.value as PrintSpec["cut"]["shape"] } }))}
+                >
+                  <option value="none">{L("None", "Tidak ada")}</option>
+                  <option value="rect">{L("Rectangle", "Persegi")}</option>
+                  <option value="rounded">{L("Rounded rectangle", "Persegi sudut bulat")}</option>
+                  <option value="ellipse">{L("Circle / oval", "Lingkaran / oval")}</option>
+                </Select>
+                {spec.cut.shape !== "none" && (
+                  <>
+                    <p className="text-[12px] text-fg-subtle">
+                      {L("Drawn in the CutContour spot colour that cutting plotters follow.", "Digambar dengan warna spot CutContour yang diikuti mesin plotter.")}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <NumberField
+                        label={L("Offset from trim", "Jarak dari trim")}
+                        unit="mm"
+                        value={spec.cut.offsetMm}
+                        min={-10}
+                        max={10}
+                        step={0.5}
+                        onChange={(v) => setSpec((prev) => ({ ...prev, cut: { ...prev.cut, offsetMm: v } }))}
+                      />
+                      {spec.cut.shape === "rounded" && (
+                        <NumberField
+                          label={L("Corner radius", "Radius sudut")}
+                          unit="mm"
+                          value={spec.cut.radiusMm}
+                          min={0}
+                          max={50}
+                          step={0.5}
+                          onChange={(v) => setSpec((prev) => ({ ...prev, cut: { ...prev.cut, radiusMm: v } }))}
+                        />
+                      )}
+                    </div>
                   </>
                 )}
               </InspectorSection>

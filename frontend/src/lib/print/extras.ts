@@ -152,8 +152,13 @@ export const PRINT_TEMPLATES: PrintTemplate[] = [
   },
   {
     id: "stickers-sra3",
-    label: { en: "Stickers 50 mm on SRA3", id: "Stiker 50 mm di SRA3" },
-    spec: { mode: "step", sheet: { ...DEFAULT_SPEC.sheet, size: "SRA3" }, marginMm: 8, gutterXMm: 4, gutterYMm: 4, scaling: "actual", bleed: { mm: 2, generate: "mirror" }, marks: marksOn },
+    label: { en: "Round stickers with die-cut line (SRA3)", id: "Stiker bulat + garis potong (SRA3)" },
+    spec: { mode: "step", sheet: { ...DEFAULT_SPEC.sheet, size: "SRA3" }, marginMm: 8, gutterXMm: 4, gutterYMm: 4, scaling: "actual", bleed: { mm: 2, generate: "mirror" }, marks: { ...marksOn, registration: true }, cut: { shape: "ellipse", offsetMm: 0, radiusMm: 3 } },
+  },
+  {
+    id: "contact-sheet",
+    label: { en: "Contact / proof sheet with names", id: "Lembar kontak / proof bernama" },
+    spec: { mode: "nup", sheet: { ...DEFAULT_SPEC.sheet, size: "A4", orientation: "portrait" }, cols: 3, rows: 4, scaling: "fit", gutterXMm: 6, gutterYMm: 9, marginMm: 10, bleed: { mm: 0, generate: "none" }, marks: { ...DEFAULT_SPEC.marks, crop: false }, captions: true },
   },
   {
     id: "handout-4up",
@@ -165,7 +170,7 @@ export const PRINT_TEMPLATES: PrintTemplate[] = [
 /** Merge a partial template over the defaults (nested groups merged one level deep). */
 export function applyTemplate(base: PrintSpec, partial: Partial<PrintSpec>): PrintSpec {
   const out = { ...base, ...partial } as PrintSpec;
-  for (const key of ["sheet", "booklet", "tile", "bleed", "marks", "fold"] as const) {
+  for (const key of ["sheet", "booklet", "tile", "bleed", "marks", "fold", "cut"] as const) {
     if (partial[key]) (out as unknown as Record<string, unknown>)[key] = { ...base[key], ...partial[key] };
   }
   return out;

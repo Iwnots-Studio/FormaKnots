@@ -127,6 +127,12 @@ export function SheetPreview({
               </g>
             );
           if (m.kind === "patch") return <rect key={`m${i}`} x={m.x} y={m.y} width={m.w} height={m.h} fill={cmykToRgb(m.cmyk)} />;
+          if (m.kind === "cut")
+            return m.shape === "ellipse" ? (
+              <ellipse key={`m${i}`} cx={m.x + m.w / 2} cy={m.y + m.h / 2} rx={m.w / 2} ry={m.h / 2} fill="none" stroke="#e5007e" strokeWidth={Math.max(0.6, hair * 1.4)} />
+            ) : (
+              <rect key={`m${i}`} x={m.x} y={m.y} width={m.w} height={m.h} rx={m.shape === "rounded" ? m.r : 0} fill="none" stroke="#e5007e" strokeWidth={Math.max(0.6, hair * 1.4)} />
+            );
           return null;
         })}
 

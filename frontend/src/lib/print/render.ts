@@ -2,8 +2,28 @@
  * Browser renderer for print plans (pdf-lib). Source pages are embedded as clipped
  * Form XObjects, so bleed, tiles and creep are all just source rectangles.
  */
-import { PDFDocument, StandardFonts, cmyk, degrees, type PDFPage } from "pdf-lib";
-import type { Plan, PrintSpec, Rect, Rotation, SrcPage } from "./plan";
+import {
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFNumber,
+  PDFOperator,
+  PDFOperatorNames,
+  StandardFonts,
+  appendBezierCurve,
+  closePath,
+  cmyk,
+  degrees,
+  lineTo,
+  moveTo,
+  popGraphicsState,
+  pushGraphicsState,
+  setLineWidth,
+  stroke,
+  type PDFPage,
+  type PDFRef,
+} from "pdf-lib";
+import type { Mark, Plan, PrintSpec, Rect, Rotation, SrcPage } from "./plan";
 import { mm } from "./units";
 import { combineDocs, type CombineOptions, type PageFrame } from "./extras";
 
@@ -183,6 +203,40 @@ export function pageFrames(doc: PDFDocument): PageFrame[] {
   });
 }
 
+/** Path operators for a die-cut shape (rect, rounded rect, ellipse). */
+function cutPath(m: Extract<Mark, { kind: "cut" }>) {
+  const { x, y, w, h } = m;
+  const K = 0.5523;
+  if (m.shape === "ellipse") {
+    const rx = w / 2;
+    const ry = h / 2;
+    const cx = x + rx;
+    const cy = y + ry;
+    return [
+      moveTo(cx + rx, cy),
+      appendBezierCurve(cx + rx, cy + ry * K, cx + rx * K, cy + ry, cx, cy + ry),
+      appendBezierCurve(cx - rx * K, cy + ry, cx - rx, cy + ry * K, cx - rx, cy),
+      appendBezierCurve(cx - rx, cy - ry * K, cx - rx * K, cy - ry, cx, cy - ry),
+      appendBezierCurve(cx + rx * K, cy - ry, cx + rx, cy - ry * K, cx + rx, cy),
+      closePath(),
+    ];
+  }
+  const r = m.shape === "rounded" ? Math.min(m.r, w / 2, h / 2) : 0;
+  const c = r * K;
+  return [
+    moveTo(x + r, y),
+    lineTo(x + w - r, y),
+    ...(r ? [appendBezierCurve(x + w - r + c, y, x + w, y + r - c, x + w, y + r)] : []),
+    lineTo(x + w, y + h - r),
+    ...(r ? [appendBezierCurve(x + w, y + h - r + c, x + w - r + c, y + h, x + w - r, y + h)] : []),
+    lineTo(x + r, y + h),
+    ...(r ? [appendBezierCurve(x + r - c, y + h, x, y + h - r + c, x, y + h - r)] : []),
+    lineTo(x, y + r),
+    ...(r ? [appendBezierCurve(x, y + r - c, x + r - c, y, x + r, y)] : []),
+    closePath(),
+  ];
+}
+
 /** Render a plan to PDF bytes. */
 export async function renderPlan(plan: Plan, src: PDFDocument, meta?: { title?: string }): Promise<Uint8Array> {
   const out = await PDFDocument.create();
@@ -192,6 +246,17 @@ export async function renderPlan(plan: Plan, src: PDFDocument, meta?: { title?: 
   const font = await out.embedFont(StandardFonts.Helvetica);
   const srcPages = src.getPages();
   const geoms = srcPages.map(geometry);
+  // "CutContour" spot colour (magenta alternate) that cutting plotters and RIPs recognise.
+  let cutCs: PDFRef | null = null;
+  const cutColorspace = () =>
+    (cutCs ??= out.context.register(
+      out.context.obj([
+        PDFName.of("Separation"),
+        PDFName.of("CutContour"),
+        PDFName.of("DeviceCMYK"),
+        out.context.obj({ FunctionType: 2, Domain: [0, 1], C0: [0, 0, 0, 0], C1: [0, 1, 0, 0], N: 1 }),
+      ])
+    ));
 
   for (const sheet of plan.sheets) {
     const page = out.addPage([sheet.w, sheet.h]);
@@ -215,6 +280,29 @@ export async function renderPlan(plan: Plan, src: PDFDocument, meta?: { title?: 
     }
 
     for (const m of sheet.marks) {
+      if (m.kind === "cut") {
+        let resources = page.node.Resources();
+        if (!resources) {
+          resources = out.context.obj({}) as PDFDict;
+          page.node.set(PDFName.of("Resources"), resources);
+        }
+        let spaces = resources.lookup(PDFName.of("ColorSpace"));
+        if (!(spaces instanceof PDFDict)) {
+          spaces = out.context.obj({}) as PDFDict;
+          resources.set(PDFName.of("ColorSpace"), spaces);
+        }
+        (spaces as PDFDict).set(PDFName.of("CutContour"), cutColorspace());
+        page.pushOperators(
+          pushGraphicsState(),
+          PDFOperator.of(PDFOperatorNames.StrokingColorspace, [PDFName.of("CutContour")]),
+          PDFOperator.of(PDFOperatorNames.StrokingColorN, [PDFNumber.of(1)]),
+          setLineWidth(0.5),
+          ...cutPath(m),
+          stroke(),
+          popGraphicsState()
+        );
+        continue;
+      }
       if (m.kind === "line") {
         page.drawLine({
           start: { x: m.x1, y: m.y1 },
@@ -260,12 +348,13 @@ export function toWorkerPlan(plan: Plan, frames: PageFrame[]) {
           dest: p.dest,
           rotate: p.rotate,
         })),
-      marks: s.marks.map((m) => {
+      marks: s.marks.filter((m) => m.kind !== "cut").map((m) => {
         if (m.kind === "line") return { kind: m.kind, x: m.x1, y: m.y1, x2: m.x2, y2: m.y2, width: m.width, dash: m.dash ?? [] };
         if (m.kind === "target") return { kind: m.kind, x: m.x, y: m.y, r: m.r };
         if (m.kind === "patch") return { kind: m.kind, x: m.x, y: m.y, w: m.w, h: m.h, cmyk: m.cmyk };
-        return { kind: m.kind, x: m.x, y: m.y, size: m.size, text: m.text.slice(0, 200) };
-      }),
+        if (m.kind === "text") return { kind: m.kind, x: m.x, y: m.y, size: m.size, text: m.text.slice(0, 200) };
+        return null;
+      }).filter((m) => m !== null),
       trim_box: s.trimBox ?? null,
       bleed_box: s.bleedBox ?? null,
     })),

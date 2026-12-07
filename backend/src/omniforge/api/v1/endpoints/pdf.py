@@ -19,6 +19,8 @@ from omniforge.schemas import (
     PdfRepositionOptions,
     PdfUpscaleOptions,
     PdfWatermarkOptions,
+    HairlineOptions,
+    PreflightOptions,
     PrintPlan,
     RedactSearchOptions,
 )
@@ -41,7 +43,7 @@ from omniforge.services.pdf_service import (
     upscale_pdf,
     watermark_pdf,
 )
-from omniforge.services.prepress_service import redact_search
+from omniforge.services.prepress_service import fix_hairlines, grayscale_pdf, preflight_report, redact_search
 from omniforge.services.print_service import render_plan
 from omniforge.services.storage import job_workspace, save_upload
 
@@ -375,6 +377,49 @@ async def redact_search_endpoint(
         out = ws / f"{src.stem}_redacted.pdf"
         count = redact_search(src, out, opts)
         return _binary_response(out.read_bytes(), out.name, "application/pdf", {"X-FormaKnot-Redactions": str(count)})
+
+
+@router.post("/preflight")
+async def preflight_endpoint(
+    file: Annotated[UploadFile, File(...)],
+    options_json: Annotated[str, Form()] = "{}",
+) -> Response:
+    """Printer-style preflight report as JSON."""
+    try:
+        opts = PreflightOptions.model_validate_json(options_json)
+    except Exception as exc:
+        raise ValidationError(f"Invalid preflight options: {exc}") from exc
+    with job_workspace("pdf_preflight") as ws:
+        src = await save_upload(file, ws, "input.pdf")
+        report = preflight_report(src, opts)
+        return Response(content=json.dumps(report), media_type="application/json")
+
+
+@router.post("/fix-hairlines")
+async def fix_hairlines_endpoint(
+    file: Annotated[UploadFile, File(...)],
+    options_json: Annotated[str, Form()] = "{}",
+) -> Response:
+    """Raise stroke widths below the printable minimum."""
+    try:
+        opts = HairlineOptions.model_validate_json(options_json)
+    except Exception as exc:
+        raise ValidationError(f"Invalid hairline options: {exc}") from exc
+    with job_workspace("pdf_hairlines") as ws:
+        src = await save_upload(file, ws, "input.pdf")
+        out = ws / f"{src.stem}_lines-fixed.pdf"
+        count = fix_hairlines(src, out, opts.min_pt)
+        return _binary_response(out.read_bytes(), out.name, "application/pdf", {"X-FormaKnot-Lines-Fixed": str(count)})
+
+
+@router.post("/grayscale")
+async def grayscale_endpoint(file: Annotated[UploadFile, File(...)]) -> Response:
+    """Convert colours to grayscale with Ghostscript (text and vectors stay vector)."""
+    with job_workspace("pdf_gray") as ws:
+        src = await save_upload(file, ws, "input.pdf")
+        out = ws / f"{src.stem}_gray.pdf"
+        await grayscale_pdf(src, out)
+        return _binary_response(out.read_bytes(), out.name, "application/pdf")
 
 
 @router.post("/reposition")

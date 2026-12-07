@@ -403,7 +403,7 @@ export function inkBounds(data: Uint8ClampedArray, w: number, h: number, thresho
   return x1 < 0 ? null : { x0, y0, x1: x1 + 1, y1: y1 + 1 };
 }
 
-async function renderPages(file: File, scale: number, each: (i: number, img: ImageData) => void | Promise<void>) {
+export async function renderPages(file: File, scale: number, each: (i: number, img: ImageData) => void | Promise<void>) {
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
   const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;

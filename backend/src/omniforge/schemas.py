@@ -320,3 +320,15 @@ class RedactSearchOptions(BaseModel):
     terms: list[str] = Field(default_factory=list, max_length=200)
     presets: list[Literal["emails", "phones", "idnums", "cards"]] = Field(default_factory=list, max_length=4)
     fill: Literal["black", "white"] = "black"
+
+
+class PreflightOptions(BaseModel):
+    model_config = {"extra": "forbid"}
+    want_bleed_mm: float = Field(default=3.0, ge=0.0, le=20.0, allow_inf_nan=False)
+    min_ppi: float = Field(default=240.0, ge=36.0, le=2400.0, allow_inf_nan=False)
+    min_line_pt: float = Field(default=0.25, ge=0.01, le=5.0, allow_inf_nan=False)
+
+
+class HairlineOptions(BaseModel):
+    model_config = {"extra": "forbid"}
+    min_pt: float = Field(default=0.25, ge=0.05, le=5.0, allow_inf_nan=False)

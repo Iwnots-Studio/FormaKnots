@@ -40,7 +40,9 @@ export type Mark =
   | { kind: "line"; x1: number; y1: number; x2: number; y2: number; width: number; dash?: number[]; role: "crop" | "fold" | "glue" | "reg" }
   | { kind: "target"; x: number; y: number; r: number }
   | { kind: "patch"; x: number; y: number; w: number; h: number; cmyk: [number, number, number, number] }
-  | { kind: "text"; x: number; y: number; size: number; text: string; rotate?: 0 | 90 };
+  | { kind: "text"; x: number; y: number; size: number; text: string; rotate?: 0 | 90 }
+  /** Die-cut path for cutting plotters, printed in the CutContour spot colour. */
+  | { kind: "cut"; x: number; y: number; w: number; h: number; shape: "rect" | "rounded" | "ellipse"; r: number };
 
 export interface Sheet {
   w: number;
@@ -82,6 +84,9 @@ export interface PrintSpec {
   bleed: { mm: number; generate: "none" | "mirror" | "stretch" };
   marks: { crop: boolean; registration: boolean; colorBar: boolean; slug: boolean; offsetMm: number; lengthMm: number; weightPt: number };
   fold: { preset: FoldPreset; verticalMm: number[]; horizontalMm: number[]; style: "marks" | "lines" | "both"; compensateMm: number };
+  cut: { shape: "none" | "rect" | "rounded" | "ellipse"; offsetMm: number; radiusMm: number };
+  /** Print each page's name under its cell (contact / proof sheets). */
+  captions: boolean;
   slugText?: string;
 }
 
@@ -103,6 +108,8 @@ export const DEFAULT_SPEC: PrintSpec = {
   bleed: { mm: 3, generate: "none" },
   marks: { crop: true, registration: false, colorBar: false, slug: false, offsetMm: 3, lengthMm: 5, weightPt: 0.25 },
   fold: { preset: "none", verticalMm: [], horizontalMm: [], style: "marks", compensateMm: 2 },
+  cut: { shape: "none", offsetMm: 0, radiusMm: 3 },
+  captions: false,
 };
 
 const LIMIT_SHEETS = 2000;
@@ -354,7 +361,7 @@ export function buildMarks(spec: PrintSpec, sheet: Sheet, foldsFor: (p: Placemen
   return marks;
 }
 
-function finish(spec: PrintSpec, sheet: Sheet, pages: SrcPage[], slug: string): Sheet {
+function finish(spec: PrintSpec, sheet: Sheet, pages: SrcPage[], slug: string, labels?: string[]): Sheet {
   const scaleOf = (p: Placement) => p.trim.w / (rotated(p.rotate) ? pages[p.src].h : pages[p.src].w);
   // Fold positions follow the page's own orientation; for rotated placements swap axes.
   const foldsFor = (p: Placement) => {
@@ -364,10 +371,30 @@ function finish(spec: PrintSpec, sheet: Sheet, pages: SrcPage[], slug: string): 
     if (!rotated(p.rotate)) return { xs: f.xs.map((x) => x * s), ysFromTop: f.ysFromTop.map((y) => y * s) };
     return { xs: f.ysFromTop.map((y) => y * s), ysFromTop: f.xs.map((x) => x * s) };
   };
-  return { ...sheet, marks: buildMarks(spec, sheet, foldsFor, slug) };
+  const marks = buildMarks(spec, sheet, foldsFor, slug);
+  const cut = spec.cut ?? DEFAULT_SPEC.cut;
+  if (cut.shape !== "none") {
+    const o = mm(cut.offsetMm);
+    for (const p of sheet.placements) {
+      if (p.src < 0) continue;
+      const t = p.trim;
+      marks.push({ kind: "cut", x: t.x - o, y: t.y - o, w: t.w + 2 * o, h: t.h + 2 * o, shape: cut.shape, r: mm(cut.radiusMm) });
+    }
+  }
+  if (spec.captions && labels) {
+    const size = 6.5;
+    for (const p of sheet.placements) {
+      if (p.src < 0 || !labels[p.src]) continue;
+      const maxChars = Math.max(6, Math.floor(p.trim.w / (size * 0.52)));
+      const raw = labels[p.src];
+      const text = raw.length > maxChars ? `${raw.slice(0, maxChars - 1)}…` : raw;
+      marks.push({ kind: "text", x: p.trim.x, y: p.dest.y - size - mm(1), size, text });
+    }
+  }
+  return { ...sheet, marks };
 }
 
-export function planJob(spec: PrintSpec, pages: SrcPage[], slugBase = "FormaKnot"): Plan {
+export function planJob(spec: PrintSpec, pages: SrcPage[], slugBase = "FormaKnot", labels?: string[]): Plan {
   const warnings: string[] = [];
   if (!pages.length) return { sheets: [], warnings, summary: { sheetW: 0, sheetH: 0, slots: 0, cols: 0, rows: 0 } };
 
@@ -450,7 +477,7 @@ export function planJob(spec: PrintSpec, pages: SrcPage[], slugBase = "FormaKnot
   const pushSheet = (placements: Placement[], side: "front" | "back") => {
     if (sheets.length >= LIMIT_SHEETS) return;
     const sheet: Sheet = { w: sz.w, h: sz.h, side, placements, marks: [] };
-    sheets.push(finish(spec, sheet, pages, stamp(Math.floor(sheets.length / (spec.duplex === "none" ? 1 : 2)), side === "back" ? "back" : spec.duplex === "none" ? "" : "front")));
+    sheets.push(finish(spec, sheet, pages, stamp(Math.floor(sheets.length / (spec.duplex === "none" ? 1 : 2)), side === "back" ? "back" : spec.duplex === "none" ? "" : "front"), labels));
   };
   const backOf = (front: Placement[]) => front.map((p) => backside(p, sz, spec.duplex));
 
