@@ -609,7 +609,7 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
 
     await page.getByRole("button", { name: /Video, GIF & Audio \(4\)/i }).click();
     await expect(page.locator("[data-category-section]")).toHaveCount(0);
-    await expect(page.getByText(/Video to Animated GIF|Video ke GIF Animasi/i)).toBeVisible();
+    await expect(page.locator("h3", { hasText: /Video to Animated GIF|Video ke GIF Animasi/i })).toBeVisible();
 
     await page.goto("/pipeline");
     await expect(page.getByText(/24 (Operasi Tersedia|Modular Operations)/i)).toBeVisible();
