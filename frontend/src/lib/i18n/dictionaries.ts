@@ -10,6 +10,7 @@ export interface UiDictionary {
   navSync: string;
   navCompare: string;
   navPrivacy: string;
+  navUpdates: string;
   privacyStrictOn: string;
   privacyStrictOff: string;
   heroTitle: string;
@@ -56,6 +57,7 @@ export const DICTIONARIES: Record<Locale, UiDictionary> = {
     navSync: "Sync",
     navCompare: "vs Smallpdf",
     navPrivacy: "Privacy",
+    navUpdates: "Updates",
     privacyStrictOn: "Browser-Only ON",
     privacyStrictOff: "Hybrid Mode",
     heroTitle: "Convert, Compress & Automate Any File — Without Paywalls.",
@@ -101,6 +103,7 @@ export const DICTIONARIES: Record<Locale, UiDictionary> = {
     navSync: "Sinkron",
     navCompare: "vs Smallpdf",
     navPrivacy: "Privasi",
+    navUpdates: "Pembaruan",
     privacyStrictOn: "Khusus Browser AKTIF",
     privacyStrictOff: "Mode Hybrid",
     heroTitle: "Konversi, Kompres & Otomasi Semua File — Tanpa Paywall.",

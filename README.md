@@ -12,6 +12,7 @@
 
 > **Brankas (password, API key, TOTP — Windows & Android) → [`docs/vault/README.md`](./docs/vault/README.md)**
 > **Sinkronisasi antar perangkat (WiFi + QR, tanpa server) → [`docs/sync/README.md`](./docs/sync/README.md)**
+> **Pembaruan (cek versi lewat GitHub, koneksi hanya saat diminta) → [`docs/updates/README.md`](./docs/updates/README.md)**
 > Covers every route (`/`, `/studio`, `/pipeline`, `/history`, `/privacy`, `/compare/formaknot-vs-smallpdf`) and representative live tool runs across all **7** categories.
 
 ### 1. Launcher, Dark Mode & Most Popular Dashboard (`40` Tools in `Most Popular` + `7` Categories)

@@ -97,6 +97,9 @@ Logika (rekurensi, jam tenang, eskalasi) murni TS; **penyampaian** lewat port `N
 ### ADR-005 — Sinkronisasi ciphertext antar perangkat (2026-12-07)
 Aturan "tidak pernah masuk jaringan" dilonggarkan secara terbatas: ciphertext brankas boleh lewat kanal pairing langsung (QR + WebRTC + AES-GCM) antar dua perangkat pengguna. Plaintext/kunci tetap tidak pernah keluar dari worker. Rincian dan ancaman: [`sync/ARCHITECTURE_SYNC.md`](./sync/ARCHITECTURE_SYNC.md) §6a.
 
+### ADR-006 — Cek pembaruan lewat GitHub (2026-12-07)
+Satu-satunya koneksi keluar atas permintaan pengguna: satu `GET` baca ke `api.github.com` saat tombol "Cek pembaruan" ditekan. Kode brankas, sync, dan pengingat tidak boleh memakainya (dijaga tes). Rincian: [`updates/ARCHITECTURE_UPDATES.md`](./updates/ARCHITECTURE_UPDATES.md).
+
 ### ADR-004 — Brankas di web: **mati total** (diputuskan 2026-12-06)
 Brankas hanya berjalan di runtime native (`tauri` dan `capacitor`, dicek saat runtime lewat `getPlatformKind()`). Di web — ter-host maupun PWA — halaman `/vault` hanya menampilkan kartu "Brankas tersedia di aplikasi Windows & Android", dan worker kripto tidak pernah dimuat. Satu-satunya pengecualian: `next dev` dengan `NEXT_PUBLIC_VAULT_DEV=1`, hanya untuk pengembangan & e2e, dan diabaikan di build produksi. Pengingat tetap tersedia di web, tetapi opsi "pengingat privat" (yang butuh VK) hanya ada di native.
 

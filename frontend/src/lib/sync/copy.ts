@@ -28,6 +28,14 @@ interface Copy {
   pastePlaceholder: string;
   pasteSubmit: string;
   cameraNote: string;
+  startCamera: string;
+  cameraPick: string;
+  recommendedPc: string;
+  recommendedPhone: string;
+  expiresNote: string;
+  hostReplyHint: string;
+  joinStartHint: string;
+  regenerate: string;
   cameraDenied: string;
   waiting: string;
   confirmTitle: string;
@@ -46,7 +54,7 @@ interface Copy {
   reloadHint: string;
   again: string;
   blocked: Record<string, string>;
-  errors: { webrtc: string; noScope: string; generic: string; connect: string; closed: string; integrity: string; protocol: string; version: string };
+  errors: { webrtc: string; noScope: string; generic: string; connect: string; closed: string; integrity: string; protocol: string; version: string; expired: string };
   limits: string;
 }
 
@@ -65,25 +73,33 @@ export const syncCopy: Record<SyncLocale, Copy> = {
     },
     historyWarn: "Mati secara bawaan. Berkas di atas 25 MB dilewati.",
     vaultUnsupported: "Brankas hanya tersedia di aplikasi Windows dan Android.",
-    hostBtn: "Tampilkan kode di perangkat ini",
+    hostBtn: "Tampilkan kode (QR) di perangkat ini",
     joinBtn: "Pindai kode dari perangkat lain",
-    hostHint: "Mulai di perangkat pertama, lalu pindai balasannya.",
-    joinHint: "Pilih ini di perangkat kedua, setelah perangkat pertama menampilkan kode.",
+    hostHint: "Mulai di sini. Cukup tampilkan QR; tidak perlu kamera di perangkat ini.",
+    joinHint: "Pilih ini di perangkat yang punya kamera, setelah perangkat pertama menampilkan QR.",
     preparing: "Menyiapkan kode...",
     step1Title: "Langkah 1: kode dari perangkat pertama",
-    step1Body: "Pindai kode ini dari perangkat kedua (pilih \"Pindai kode dari perangkat lain\"). Jangan bagikan fotonya.",
+    step1Body: "Di perangkat kedua, pilih \"Pindai kode dari perangkat lain\" lalu arahkan kamera ke QR ini. Jangan bagikan fotonya.",
     step2Title: "Langkah 2: kode balasan",
-    step2Body: "Tampilkan kode ini ke kamera perangkat pertama.",
+    step2Body: "Masukkan kode pendek ini di perangkat pertama: ketik atau tempel, atau pindai QR ini dengan kamera perangkat pertama jika ada.",
     codeLabel: "Kode teks (jika kamera tidak bisa dipakai)",
     copy: "Salin kode",
     copied: "Tersalin",
     scan: "Pindai dengan kamera",
     stopScan: "Tutup kamera",
     pasteLabel: "Tempel kode di sini",
-    pastePlaceholder: "FK1.… atau FK2.…",
+    pastePlaceholder: "FK3.… atau FK4.…",
     pasteSubmit: "Pakai kode ini",
     cameraNote: "Kamera dipakai hanya untuk memindai kode dan membantu koneksi di jaringan lokal. Tidak ada gambar yang disimpan atau dikirim.",
-    cameraDenied: "Kamera tidak tersedia. Tempel kodenya secara manual; koneksi mungkin lebih sulit di sebagian jaringan.",
+    cameraDenied: "Kamera tidak tersedia atau izin ditolak. Tempel kodenya secara manual; koneksi mungkin lebih sulit di sebagian jaringan.",
+    startCamera: "Nyalakan kamera untuk memindai",
+    cameraPick: "Kamera",
+    recommendedPc: "Disarankan untuk laptop/PC",
+    recommendedPhone: "Disarankan untuk HP",
+    expiresNote: "Kode berlaku sekitar 10 menit. Tidak perlu terburu-buru; jika habis, mulai lagi.",
+    hostReplyHint: "Setelah HP memindai QR di atas, HP menampilkan kode balasan pendek. Ketik atau tempel di sini. Memindai dengan webcam bersifat opsional.",
+    joinStartHint: "Arahkan kamera ke QR di perangkat pertama, atau tempel kode teksnya.",
+    regenerate: "Buat kode baru",
     waiting: "Menunggu perangkat lain terhubung...",
     confirmTitle: "Pastikan kodenya sama",
     confirmBody: "Angka di bawah harus sama persis di kedua layar. Jika berbeda, batalkan.",
@@ -113,6 +129,7 @@ export const syncCopy: Record<SyncLocale, Copy> = {
       integrity: "Data gagal diverifikasi, sinkronisasi dihentikan. Tidak ada perubahan yang rusak tersimpan.",
       protocol: "Kode tidak valid atau bukan dari FormaKnot.",
       version: "Versi FormaKnot di dua perangkat tidak cocok. Perbarui keduanya.",
+      expired: "Kode sudah kedaluwarsa (lebih dari 10 menit). Mulai lagi dari awal.",
     },
     limits:
       "Belum ada perangkat ketiga otomatis: sinkronisasi dilakukan berpasangan, setiap kali kamu menjalankannya. Perubahan terbaru menang jika item yang sama diubah di dua tempat.",
@@ -131,25 +148,33 @@ export const syncCopy: Record<SyncLocale, Copy> = {
     },
     historyWarn: "Off by default. Files over 25 MB are skipped.",
     vaultUnsupported: "The vault is only available in the Windows and Android apps.",
-    hostBtn: "Show a code on this device",
+    hostBtn: "Show a code (QR) on this device",
     joinBtn: "Scan a code from another device",
-    hostHint: "Start on the first device, then scan the reply.",
-    joinHint: "Choose this on the second device, once the first one shows its code.",
+    hostHint: "Start here. Just show the QR; this device needs no camera.",
+    joinHint: "Choose this on the device that has a camera, once the first one shows its QR.",
     preparing: "Preparing code...",
     step1Title: "Step 1: code from the first device",
-    step1Body: "Scan this from the second device (choose \"Scan a code from another device\"). Do not share a photo of it.",
+    step1Body: "On the second device choose \"Scan a code from another device\" and point its camera at this QR. Do not share a photo of it.",
     step2Title: "Step 2: reply code",
-    step2Body: "Show this code to the first device's camera.",
+    step2Body: "Enter this short code on the first device: type or paste it, or scan this QR with the first device's camera if it has one.",
     codeLabel: "Text code (if the camera cannot be used)",
     copy: "Copy code",
     copied: "Copied",
     scan: "Scan with camera",
     stopScan: "Close camera",
     pasteLabel: "Paste the code here",
-    pastePlaceholder: "FK1.… or FK2.…",
+    pastePlaceholder: "FK3.… or FK4.…",
     pasteSubmit: "Use this code",
     cameraNote: "The camera is used only to scan codes and to help the local-network connection. No image is stored or sent.",
-    cameraDenied: "Camera not available. Paste the code by hand; connecting may be harder on some networks.",
+    cameraDenied: "Camera not available or permission denied. Paste the code by hand; connecting may be harder on some networks.",
+    startCamera: "Turn on the camera to scan",
+    cameraPick: "Camera",
+    recommendedPc: "Recommended for laptops/PCs",
+    recommendedPhone: "Recommended for phones",
+    expiresNote: "The code stays valid for about 10 minutes. No need to rush; if it runs out, start again.",
+    hostReplyHint: "After the phone scans the QR above, it shows a short reply code. Type or paste it here. Scanning with a webcam is optional.",
+    joinStartHint: "Point the camera at the QR on the first device, or paste its text code.",
+    regenerate: "Create a new code",
     waiting: "Waiting for the other device to connect...",
     confirmTitle: "Check the codes match",
     confirmBody: "The number below must be identical on both screens. If it differs, cancel.",
@@ -179,6 +204,7 @@ export const syncCopy: Record<SyncLocale, Copy> = {
       integrity: "Data failed verification, so sync was stopped. No corrupted changes were saved.",
       protocol: "That code is invalid or not from FormaKnot.",
       version: "The two devices run different FormaKnot sync versions. Update both.",
+      expired: "The code expired (over 10 minutes). Please start again.",
     },
     limits:
       "There is no automatic third device: syncing is pairwise, each time you run it. The most recent change wins when the same item was edited in two places.",

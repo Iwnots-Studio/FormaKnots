@@ -149,6 +149,18 @@ export function CommandPalette() {
         },
       },
       {
+        id: "page:updates",
+        label: locale === "id" ? "Pembaruan: cek versi terbaru di GitHub" : "Updates: check the latest version on GitHub",
+        sublabel: "/updates",
+        keywords: "update updates pembaruan versi version upgrade perbarui rilis release github",
+        kind: "page",
+        href: "/updates",
+        onSelect: () => {
+          setOpen(false);
+          router.push("/updates");
+        },
+      },
+      {
         id: "page:vault",
         label: locale === "id" ? "Brankas: password, API key & catatan aman" : "Vault: passwords, API keys & secure notes",
         sublabel: "/vault",

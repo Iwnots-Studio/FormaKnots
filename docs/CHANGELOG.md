@@ -2,6 +2,40 @@
 
 ## [Unreleased]
 
+## [0.3.1] - not yet released
+
+Release notes (draft): [`releases/v0.3.1.md`](./releases/v0.3.1.md). Docs: [`updates/`](./updates/README.md). All package versions aligned at 0.3.1 (web, desktop, mobile, backend); Android `versionCode` 4.
+
+### Added
+- **Confirm-and-install updates at launch (ADR-007, supersedes ADR-006 decisions D2/D3)**: when the native app (Tauri desktop, Android) starts and GitHub `releases/latest` is strictly newer than the installed version, a confirmation dialog appears; accepting downloads, verifies and installs it. Web never checks; iOS unsupported.
+  - Check policy: one read-only `GET` to `api.github.com` per launch, at most once per 24 h (`fk.updates.lastCheck`, stamped only after a successful response), off switch on the Updates page (`fk.updates.auto` = `"0"` means no request at all). No cookies, identifiers, token or installed version sent. The decision is made before any request; an unreadable installed version never opens the dialog.
+  - Desktop (Windows, macOS, Linux AppImage): Tauri updater plugin 2.14.1 behind custom commands `app_update_support`, `app_update_progress`, `install_app_update(expected_version)`; no `updater:*` capability for the WebView. Minisign signature is verified before install; `requireSignedVersion` in the CI overlay; the sidecar `formaknot-worker` is stopped before install and respawned if install fails. Linux `.deb` and builds without a signing key fall back to "Open release page".
+  - Android: `ApkUpdater`/`ApkUpdateLogic`. Only `https://github.com/Iwnots-Studio/FormaKnots/releases/download/vX.Y.Z/app-release.apk` is accepted; `SHA256SUMS.txt` (<= 64 KB) is parsed and the APK (<= 300 MB) is hashed while streaming; package name and strictly greater `versionCode` are checked; installer opened via `FileProvider` + `ACTION_VIEW`. New permission `REQUEST_INSTALL_PACKAGES` (one-time "install unknown apps" prompt).
+  - Shared error codes across Rust, Java and TypeScript (`busy`, `not_configured`, `unsupported_install`, `unsupported`, `no_update`, `version_mismatch`, `network`, `signature`, `checksum`, `checksum_missing`, `too_large`, `invalid_apk`, `wrong_package`, `not_newer`, `rejected`, `failed`); unknown codes become `failed` and raw native messages are never shown.
+  - UI: `UpdatePrompt` (modal, focus trap, `Escape` unless busy, plain-text notes), `InstallControls`, `AutoCheckToggle`, `useUpdateInstaller`; strings in Indonesian and English; `UpdateNetworkNote` and `/privacy` rewritten for the launch-time check.
+  - CI: optional signing step and `make-updater-manifest.mjs` (builds `latest.json`, fails if the signed `version:` differs from the tag; no signed artifacts means a warning and no file); `enable-updater.mjs` fails on the placeholder public key when the secret is set. Base `tauri.conf.json` keeps `plugins.updater` with an empty `pubkey` (the plugin config must exist or the app does not start); the overlay `tauri.updater.conf.json` is merged only when `TAURI_SIGNING_PRIVATE_KEY` is set.
+  - Tests: 298 Vitest in total (110 under `__tests__/updates`), `e2e/updates.spec.ts` rewritten (23 tests), 5 Rust unit tests (`app_update.rs`), 8 JUnit tests (`ApkUpdateLogicTest`), 7 deliberate mutations of the guards all caught.
+- **In-app update check (`/updates`, ADR-006)**: manual **Check for updates** button, installed vs latest version, plain-text release notes, installer matching the OS and `SHA256SUMS.txt` link opened in the system browser. Still the fallback when in-app install is unavailable. Platform: Tauri command `open_release_url` and Android `FormaKnotAndroid.openExternalUrl`, both restricted to `https://github.com/Iwnots-Studio/FormaKnots/releases[/...]`; Tauri CSP `connect-src` gains exactly one host, `https://api.github.com`. `NEXT_PUBLIC_APP_VERSION` is injected from `frontend/package.json`.
+- **Update-compatibility guards (tests)**: all manifests share one version; Android `versionCode` >= 4; `id.iwnots.formaknot` identity unchanged; Tauri CSP allows only `api.github.com` externally; golden schema-v1 IndexedDB fixtures (history, reminders, vault, sync) must still open; vault/sync/reminders must not import the update feature or the installer; only `githubReleases.ts` may call `fetch`; only `prefs.ts` may touch storage (two keys).
+- Documentation: [`updates/`](./updates/README.md) rewritten for 0.3.1 (user guide, developer guide including signing-key creation, test guide, ADR-007).
+
+- **Sync pairing, easier on the user** (ADR-005 addendum, [`sync/ARCHITECTURE_SYNC.md`](./sync/ARCHITECTURE_SYNC.md) section 5):
+  - Pairing codes are ~3.5x shorter: new compact `FK3.` (offer, ~170 chars) and `FK4.` (reply, ~120 chars) replace the ~600-char deflated-SDP codes. Old `FK1.`/`FK2.` codes can still be read.
+  - The pairing window is 10 minutes (was 30 seconds counted from the first QR, which also had to cover both scans). A separate "code expired" message; real network failures still fail fast.
+  - The camera is on demand: the device that shows the QR never opens it; phones scan with it automatically, laptops start it with a button and get a camera picker when several exist. Permission wait raised from 10 to 60 s and no longer blocks pasting.
+  - Laptop/PC flow no longer needs scanning back: paste the short reply code (webcam scan stays optional). Still serverless; a true single-scan flow would need a relay or a local listener and was rejected (ADR-005 addendum).
+  - Tests: compact-code round trips with real Chromium SDP, tamper/injection/mutation checks, pairing-window fake-timer tests, real two-context WebRTC e2e (3 tests incl. camera-on-demand + picker).
+
+### Changed
+- Updates page: manual install steps are now an alternative ("Manual install (alternative)"), not the main path.
+
+### Notes
+- v0.3.0 has no updater; users on v0.3.0 install v0.3.1 manually once.
+- Desktop self-update needs the maintainer to run `npx tauri signer generate`, store the private key as GitHub secret `TAURI_SIGNING_PRIVATE_KEY` (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`), and put the **public** key into `apps/desktop/src-tauri/tauri.updater.conf.json` **before building 0.3.1** (done: key ID `613A3C150E75F657`; the matching private key and its CI secrets are the maintainer's to keep, and the secrets are not confirmed here). A lost private key means users must reinstall manually. See [`updates/PANDUAN_PENGEMBANG.md`](./updates/PANDUAN_PENGEMBANG.md).
+- Android `SHA256SUMS.txt` comes from the same release: it protects against corruption and CDN faults, not against a compromised GitHub account; the real protection is Android's signature continuity (APKs of v0.2.9, v0.2.10 and v0.3.0 share certificate SHA-256 `52:FA:0F:A7:...:EE:05:13`; keystore secrets must stay unchanged).
+- Not verified: compilation of `main.rs` (needs GTK/WebKit; CI) and `ApkUpdater.java`, installs on real devices, a real signed update chain, whether Tauri CLI 2.13 writes `version:` into the signature's trusted comment (guarded by the manifest generator), `app.restart()` behaviour, macOS `.app.tar.gz` updates, SmartScreen/Gatekeeper behaviour, Tauri CSP in a real WebView.
+- No Windows Authenticode or macOS notarization.
+
 ## [0.3.0] - 2026-12-07
 
 Release notes: [`releases/v0.3.0.md`](./releases/v0.3.0.md). Docs: [`sync/`](./sync/README.md). All package versions aligned at 0.3.0 (web, desktop, mobile, backend); Android `versionCode` 3; service-worker cache `formaknot-shell-v3`.

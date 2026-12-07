@@ -26,17 +26,17 @@ Centang jenis data yang mau disamakan. Pilihan dipakai oleh kedua sisi; yang dis
 
 ### 2. Perangkat pertama menampilkan kode
 
-Di perangkat pertama pilih **Tampilkan kode di perangkat ini**. Muncul QR "Langkah 1". Biarkan layar tetap menyala.
+Di perangkat pertama (disarankan laptop/PC) pilih **Tampilkan kode (QR) di perangkat ini**. Muncul QR "Langkah 1" beserta kode teks pendek (±170 karakter). Biarkan layar tetap menyala. **Perangkat ini tidak membutuhkan kamera.**
 
-> Aplikasi meminta izin **kamera** lebih dulu. Itu bukan hanya untuk memindai: tanpa akses kamera, browser sering menyamarkan alamat jaringan lokal sehingga koneksi sulit terbentuk. Tidak ada gambar yang disimpan atau dikirim. Kalau izin ditolak, kamu masih bisa menempel kode teks, tetapi koneksi lebih mungkin gagal.
+> Kode berlaku sekitar **10 menit**, jadi tidak perlu terburu-buru. Jika habis atau salah, tekan **Buat kode baru**.
 
 ### 3. Perangkat kedua memindai
 
-Di perangkat kedua pilih **Pindai kode dari perangkat lain**, tekan **Pindai dengan kamera**, arahkan ke QR "Langkah 1". Tanpa kamera: di perangkat pertama tekan **Salin kode**, kirim ke perangkat kedua lewat kanal yang kamu percaya (jangan lewat grup publik), lalu tempel di kolom **Tempel kode di sini** dan tekan **Pakai kode ini**.
+Di perangkat kedua (disarankan HP) pilih **Pindai kode dari perangkat lain**. Di HP kamera langsung menyala; arahkan ke QR "Langkah 1". Di laptop kamera baru menyala saat kamu menekan **Nyalakan kamera untuk memindai**, dan jika ada beberapa kamera kamu bisa memilihnya dari daftar **Kamera**. Tanpa kamera: di perangkat pertama tekan **Salin kode**, kirim ke perangkat kedua lewat kanal yang kamu percaya (jangan lewat grup publik), lalu tempel di kolom **Tempel kode di sini** dan tekan **Pakai kode ini**.
 
 ### 4. Perangkat pertama memindai balasan
 
-Perangkat kedua kini menampilkan QR "Langkah 2". Di perangkat pertama tekan **Pindai dengan kamera** dan arahkan ke QR itu (atau tempel kodenya).
+Perangkat kedua kini menampilkan balasan "Langkah 2": QR dan kode teks pendek (±120 karakter). **Di laptop/PC tidak perlu memindai apa pun.** Salin kode itu di HP (tombol **Salin kode**), kirim ke PC lewat kanal yang kamu percaya (catatan pribadi, pesan ke diri sendiri, clipboard bersama), tempel di kolom **Tempel kode di sini**, lalu tekan **Pakai kode ini**. Jika kedua perangkat punya kamera (HP ke HP), kamu tetap bisa memindai QR-nya.
 
 ### 5. Cocokkan angka 6 digit
 

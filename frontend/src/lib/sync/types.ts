@@ -58,7 +58,7 @@ export interface Transport {
 
 export class SyncError extends Error {
   constructor(
-    public readonly code: "protocol" | "integrity" | "closed" | "version" | "cancelled",
+    public readonly code: "protocol" | "integrity" | "closed" | "version" | "cancelled" | "expired",
     message: string
   ) {
     super(message);

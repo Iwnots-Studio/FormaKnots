@@ -9,9 +9,10 @@ frontend/src/lib/sync/
   tombstones.ts    penanda hapus (IDB `formaknot_sync`), TombstoneStore yang bisa disuntik untuk tes
   secureChannel.ts secureTransport (HKDF + AES-GCM, counter, fragmentasi), confirmationCode
   protocol.ts      runSync: HELLO -> per domain MANIFEST -> WANT -> ITEM/CHUNK/ITEM_END -> DONE
-  signaling.ts     encode/decodeOffer (FK1.), encode/decodeAnswer (FK2.)
+  signaling.ts     encode/decodeOffer (FK3., baca juga FK1.), encode/decodeAnswer (FK4., baca juga FK2.)
+  compactSdp.ts    SDP <-> bentuk biner ringkas (ufrag, pwd, fingerprint, kandidat host)
   webrtc.ts        createHost / createJoiner, isWebRtcAvailable (iceServers: [])
-  camera.ts        acquireCamera / stopCamera
+  camera.ts        acquireCamera(deviceId?) / listCameras / stopCamera (selalu atas permintaan)
   session.ts       availableDomains, buildAdapters, deviceLabel, secureLink, runPairedSync
   copy.ts          teks UI id/en
   testing.ts       memoryPipe() untuk tes tanpa WebRTC
@@ -24,6 +25,14 @@ frontend/src/app/sync/page.tsx             rute (noindex; disallow di robots.ts)
 Aturan lapisan: `protocol.ts` murni TypeScript di atas antarmuka `Transport`, sehingga diuji dengan kanal in-memory. WebRTC hanya muncul di `webrtc.ts` dan `session.ts`. Perbedaan platform tetap lewat `lib/platform/` (`deviceLabel` memakai `getPlatformKind`). Komponen baru harus kecil; jangan menambah ke `ToolWorkspace.tsx`.
 
 ## Format kode pairing
+
+Bentuk baru (dipakai sejak addendum 5):
+
+- `FK3.<base64url(S(32) | salt(16) | body)>` tuan rumah ke penyambung. `FK4.<base64url(body | mac(10))>` penyambung ke tuan rumah, `mac = HMAC(S, "fks3|reply|" + body)[0..10]`.
+- `body`: `flags(1)` (bit0/1 = ufrag/pwd disimpan terkemas, bit2-7 = jumlah kandidat), `len+ufrag`, `len+pwd`, `fingerprint(32)`, lalu kandidat `type(1) addr port(2)` (0 = IPv4, 1 = UUID mDNS, 2 = IPv6). Maks. 6 kandidat, IPv4 lebih dulu. Kerangka SDP dibangun ulang di `sdpFromCompact` (role menentukan `a=setup`).
+- Tes: `__tests__/sync/compactSignaling.test.ts` (SDP Chromium asli, IPv6/mDNS, kredensial non-base64, penyisipan baris, mutasi MAC, batas ukuran), `pairingWindow.test.ts` (jendela 10 menit, `expired`, gagal cepat).
+
+Bentuk lama (masih dapat dibaca):
 
 - `FK1.<base64url(deflate-raw(JSON{v, sdp, s, salt}))>` dari tuan rumah ke penyambung (`s` = rahasia 32 byte, `salt` = 16 byte).
 - `FK2.<base64url(deflate-raw(JSON{v, sdp, mac}))>` dari penyambung ke tuan rumah; `mac = HMAC(S, "fks1|answer|" + sdp)`.

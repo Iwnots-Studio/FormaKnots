@@ -36,6 +36,12 @@ interface AndroidSharedBridge {
   getDefaultSaveFolderJson?: () => string;
   pickDefaultSaveFolder?: () => void;
   clearDefaultSaveFolder?: () => void;
+  /** Opens a vetted FormaKnot release URL in the system browser. Returns false when refused. */
+  openExternalUrl?: (url: string) => boolean;
+  /** ADR-007: downloads + verifies the signed release APK and opens the system installer. */
+  startApkUpdate?: (url: string) => boolean;
+  getApkUpdateStatusJson?: () => string;
+  installDownloadedApk?: () => boolean;
   saveFileToUserLocation?: (
     cacheFileUri: string,
     suggestedName: string,
@@ -139,6 +145,12 @@ function getTauri(): TauriInternals | null {
   const candidate = (window as unknown as { __TAURI_INTERNALS__?: TauriInternals })
     .__TAURI_INTERNALS__;
   return candidate && typeof candidate.invoke === "function" ? candidate : null;
+}
+
+/** Invoke an app-defined Tauri command, or `null` when not running inside Tauri. */
+export function invokeTauriCommand<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> | null {
+  const tauri = getTauri();
+  return tauri ? tauri.invoke<T>(cmd, args) : null;
 }
 
 function getCapacitor(): CapacitorGlobal | null {
@@ -380,7 +392,7 @@ export function inferExportMimeType(blob: Blob, filename: string): string {
   return MIME_BY_EXT[ext] || "application/octet-stream";
 }
 
-function getAndroidBridge(): AndroidSharedBridge | null {
+export function getAndroidBridge(): AndroidSharedBridge | null {
   if (typeof window === "undefined") return null;
   return (window as unknown as { FormaKnotAndroid?: AndroidSharedBridge }).FormaKnotAndroid ?? null;
 }

@@ -39,8 +39,8 @@ Perangkat A (tuan rumah)                         Perangkat B (penyambung)
 - QR #1 membawa SDP, yang memuat **fingerprint sertifikat DTLS**. Karena QR dipindai langsung secara fisik, penyerang di jaringan tidak bisa menyisipkan fingerprint lain tanpa menukar QR itu sendiri.
 - HMAC pada QR #2 membuktikan penjawab memegang S, bukan sekadar orang yang bisa mengirim answer.
 - **Cadangan tanpa kamera:** kode yang sama berupa teks (salin/tempel). Peringatkan pengguna: kode teks memuat S, kirim hanya lewat kanal yang ia percaya.
-- SDP dikompresi (`deflate-raw`) lalu base64url agar muat dalam satu QR (±700 karakter dalam uji; QR dirender 480 px dan terbaca balik oleh jsQR). SDP hanya memakai kandidat host (`iceServers: []`: nol permintaan keluar).
-- **Kamera & mDNS:** Chromium menyamarkan alamat lokal sebagai nama `*.local` kecuali halaman sedang memegang akses kamera. Karena kamera dipakai untuk memindai, aplikasi membukanya lebih dulu (maks. 10 dtk menunggu izin) dan menahannya selama pairing; bila ditolak, alur tempel-kode tetap jalan tetapi koneksi bisa lebih sulit di sebagian jaringan.
+- SDP dikompresi (`deflate-raw`) lalu base64url agar muat dalam satu QR (±700 karakter dalam uji; QR dirender 480 px dan terbaca balik oleh jsQR). SDP hanya memakai kandidat host (`iceServers: []`: nol permintaan keluar). **Diganti oleh addendum 5 (FK3/FK4, 2026-12-07)**; format ini tetap dapat dibaca.
+- **Kamera & mDNS:** Chromium menyamarkan alamat lokal sebagai nama `*.local` kecuali halaman sedang memegang akses kamera. *(Diubah oleh addendum 5: kamera kini sesuai permintaan; perangkat yang hanya menampilkan QR tidak membukanya.)*
 
 ## 3. Kanal aman (lapis aplikasi)
 
@@ -133,3 +133,21 @@ Panduan lengkap: [`PANDUAN_PENGEMBANG.md`](./PANDUAN_PENGEMBANG.md). Skenario uj
 - Unit: `decide`, tombstone, secureChannel (tamper, replay), signaling (HMAC salah ditolak, kompresi bolak-balik).
 - Integrasi: dua sesi + adapter in-memory (campur, hapus, konflik, chunk besar); adapter brankas dengan `IdbVaultRepository` (adopsi, gabung, konflik).
 - Browser: dua halaman dalam satu browser membuktikan alur WebRTC + signaling; bukan pengganti uji di dua perangkat sungguhan.
+
+## 5. Addendum 2026-12-07: pairing yang lebih ringan (tetap tanpa server)
+
+**Latar:** uji pakai menemukan empat gangguan: kode terlalu panjang, jendela terlalu singkat, tidak ada pemilih kamera di desktop, dan alur dua arah yang menuntut memindai balik di laptop.
+
+**Keputusan (D1-D4)**
+
+| # | Keputusan | Alasan |
+| :-: | :--- | :--- |
+| D1 | Kode ringkas **FK3** (tawaran) dan **FK4** (balasan): hanya ICE ufrag/pwd, fingerprint DTLS SHA-256, dan hingga 6 kandidat host, dalam biner. SDP standar dibangun ulang di sisi pembaca. Tawaran ±170 karakter, balasan ±120 (sebelumnya ±600 dan ±570). Deflate tidak membantu karena isinya acak. FK1/FK2 tetap dapat dibaca; SDP tanpa fingerprint jatuh balik ke FK1/FK2. | QR lebih jarang dan lebih mudah terbaca; balasan cukup pendek untuk disalin/ditempel. |
+| D2 | MAC balasan: `HMAC-SHA256(S, "fks3|reply|" + body)` dipotong 80 bit, dibandingkan *constant-time*. | Satu percobaan per tawaran dalam jendela 10 menit; 2^-80 cukup. Pembaca juga menolak byte sisa, panjang di luar batas, dan karakter kredensial non-cetak (mencegah penyisipan baris SDP). |
+| D3 | Jendela pairing 10 menit (`PAIRING_WINDOW_MS`) untuk seluruh pertukaran manual, kode galat `expired` terpisah. Kegagalan jaringan sungguhan tetap cepat lewat status ICE `failed`. Sebelumnya 30 detik dihitung sejak QR pertama dibuat. | Pertukaran manual membutuhkan waktu. |
+| D4 | Kamera hanya sesuai permintaan: perangkat yang menampilkan QR tidak membukanya; HP yang memindai membukanya otomatis; laptop punya tombol, daftar pemilih kamera (`facingMode` hanya `ideal`, `deviceId` eksak saat dipilih). Timeout menunggu izin 60 dtk, tidak memblokir tempel-kode. | Laptop tanpa kamera/webcam kurang praktis untuk memindai layar HP. |
+
+**Ditolak:** (a) server relay sinyal: melanggar "tanpa server" dan butuh host eksternal di CSP; (b) desktop sebagai penerima LAN (port lokal, firewall, cleartext Android): besar dan tidak dapat diuji penuh di sini. Karena itu alur satu-scan sejati ala WhatsApp Desktop **tidak** dicapai: balasan HP tetap harus sampai ke desktop (tempel/ketik, atau webcam). Yang berkurang: tidak ada lagi keharusan memindai di laptop.
+
+**Risiko yang diketahui:** tanpa kamera, perangkat penampil QR mengiklankan nama mDNS (`*.local`). Terukur di Chromium: kode tawaran berisi satu kandidat mDNS. Antar dua konteks Chrome pada satu mesin sambungan terbentuk; di LAN nyata bergantung pada HP yang memegang kamera (alamat IP asli). Dua laptop tanpa kamera belum teruji; solusi: nyalakan kamera di salah satunya.
+
