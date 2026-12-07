@@ -95,6 +95,10 @@ export function drawUpright(
 export function encodable(font: PDFFont, text: string): string {
   let out = "";
   for (const ch of text) {
+    if (ch === "\n") {
+      out += ch;
+      continue;
+    }
     try {
       font.encodeText(ch);
       out += ch;

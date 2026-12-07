@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+### Added
+- **Redesign**: a warm "paper desk" look with light and dark themes and Plus Jakarta Sans. The home page now asks "What do you want to do?" with plain-language intents. New hubs at `/print`, `/make` and `/scan`, and a bottom tab bar on phones. The tool workspace has three panes, Add, Adjust and Save steps, and a Simple/Advanced inspector.
+- **Print Studio** (from the earlier redesign branch, merged onto main):
+  - Layouts: n-up, step & repeat, cut & stack, booklets with creep, poster tiling and folds.
+  - Print marks and bleed: crop and registration marks, colour bars, mirror or stretch bleed.
+  - Die-cut CutContour lines, contact sheets, and an output folder picker for web and desktop.
+  - The worker has a fallback renderer.
+- **Kit framework** (`lib/kit/`): declarative tools that plug into the shared workspace.
+  - **Acrobat-style pack (14 tools)**: Headers & Footers, Bates numbering, Bookmarks, Insert/Replace and Extract pages, Crop, Rotate, Background, Stamps, Flatten, Sanitize, Attachments, Remove blank pages, and Redact by Search. Redact by Search runs on the worker and removes the text itself.
+  - **Prepress pack (4 tools)**: separations and ink-coverage proof, a preflight report, fixing hairlines, and grayscale conversion. The preflight report, hairline fix and grayscale conversion use the worker.
+  - **Make pack (7 tools)**, all running in the browser:
+    - ID and passport photos: background swap, filling a 4R or A4 sheet.
+    - Photo prints: 3R, 4R, 5R and wallet sizes on A4.
+    - Labels and envelopes: Avery/L-series templates, CSV import, a start-at position.
+    - Certificates and badges by mail merge.
+    - QR codes (Wi-Fi, contact card, WhatsApp) and barcodes (Code 128, EAN-13) as PDF, SVG or PNG.
+    - Printable paper in nine rulings, including Indonesian handwriting practice.
+    - Calendars, weekly planners, habit trackers and checklists, in Indonesian or English.
+- Paper sizes 3R, 4R and 5R.
+
+### Fixed
+- Planner reported a false "overflow" when it rotated cells to fit more on a sheet (for example 4R prints on A4).
+- Text drawn with the standard fonts no longer turns line breaks into "?".
+
 ## [0.3.1] - not yet released
 
 Release notes (draft): [`releases/v0.3.1.md`](./releases/v0.3.1.md). Docs: [`updates/`](./updates/README.md). All package versions aligned at 0.3.1 (web, desktop, mobile, backend); Android `versionCode` 4.

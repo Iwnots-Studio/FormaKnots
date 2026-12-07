@@ -48,6 +48,9 @@ export const PAPER_SIZES: PaperSize[] = [
   pIn("Tabloid", 11, 17),
   pIn("13x19", 13, 19, "13×19 (Super B)"),
   p("DL", 99, 210, "DL (99×210)"),
+  pIn("3R", 3.5, 5, "3R photo (3.5×5 in)"),
+  pIn("4R", 4, 6, "4R photo (4×6 in)"),
+  pIn("5R", 5, 7, "5R photo (5×7 in)"),
   p("Card", 85, 55, "Business card 85×55"),
   pIn("CardUS", 3.5, 2, "Business card 3.5×2 in"),
 ];

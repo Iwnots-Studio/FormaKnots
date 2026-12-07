@@ -211,6 +211,9 @@ interface Grid {
   rows: number;
   cells: Rect[]; // in fill order
   rotateAll: boolean;
+  /** Cell size as laid out (swapped when rotateAll). */
+  cw: number;
+  ch: number;
 }
 
 /** Grid of cells inside `area`, honouring explicit cols/rows or auto-fitting the cell size. */
@@ -248,7 +251,7 @@ function buildGrid(spec: PrintSpec, area: Rect, cell: { w: number; h: number }, 
   if (spec.order === "n") for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) cells.push(at(c, r));
   else if (spec.order === "rz") for (let r = 0; r < rows; r++) for (let c = cols - 1; c >= 0; c--) cells.push(at(c, r));
   else for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) cells.push(at(c, r));
-  return { cols, rows, cells, rotateAll };
+  return { cols, rows, cells, rotateAll, cw, ch };
 }
 
 /** Mirror a front-side placement onto the back for work-and-turn / work-and-tumble. */
@@ -463,7 +466,7 @@ export function planJob(spec: PrintSpec, pages: SrcPage[], slugBase = "FormaKnot
   const { sz, grid } = best!;
   const slots = grid.cells.length;
   summary = { sheetW: sz.w, sheetH: sz.h, slots, cols: grid.cols, rows: grid.rows };
-  if (grid.cols * cell.w > sz.w || grid.rows * cell.h > sz.h) warnings.push("overflow");
+  if (grid.cols * grid.cw > sz.w || grid.rows * grid.ch > sz.h) warnings.push("overflow");
 
   // Each cell holds the trim plus its bleed; bleed between cells is limited by the gutter.
   const cellBleed = Math.min(bleed, grid.cols > 1 ? gx / 2 : bleed, grid.rows > 1 ? gy / 2 : bleed);

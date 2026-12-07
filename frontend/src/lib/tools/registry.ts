@@ -8,7 +8,8 @@ export type ToolCategory =
   | "media-image"
   | "video-audio"
   | "security-ocr"
-  | "print";
+  | "print"
+  | "make";
 
 export type ExecutionMode = "browser" | "server" | "hybrid";
 
@@ -104,6 +105,15 @@ export const CATEGORY_META: Record<
     badgeClass: "bg-surface-2 text-fg-muted border-line",
     iconColor: "text-sky-600 dark:text-sky-400",
   },
+  make: {
+    label: { en: "Make Printables", id: "Buat Bahan Cetak" },
+    subtitle: {
+      en: "ID photos, photo prints, labels, envelopes, certificates, QR codes, ruled paper and calendars.",
+      id: "Pas foto, cetak foto, label, amplop, sertifikat, kode QR, kertas bergaris dan kalender.",
+    },
+    badgeClass: "bg-surface-2 text-fg-muted border-line",
+    iconColor: "text-amber-600 dark:text-amber-400",
+  },
 };
 
 export const CATEGORY_ORDER: ToolCategory[] = [
@@ -115,6 +125,7 @@ export const CATEGORY_ORDER: ToolCategory[] = [
   "video-audio",
   "security-ocr",
   "print",
+  "make",
 ];
 
 export const POPULAR_TOOL_SLUGS: string[] = [
@@ -1288,6 +1299,126 @@ export const TOOLS_REGISTRY: ToolDefinition[] = [
       id: "Ubah PDF berwarna ke abu-abu untuk cetak hitam putih, teks tetap tajam.",
     },
     relatedSlugs: ["separations-pdf", "compress-pdf", "preflight-pdf"],
+  },
+  // 11. Make printables (kit tools, lib/kit/make.ts)
+  {
+    slug: "id-photo",
+    category: "make",
+    executionMode: "browser",
+    iconName: "IdCard",
+    acceptedExtensions: [".jpg", ".jpeg", ".png", ".webp", ".heic"],
+    acceptAttr: "image/jpeg,image/png,image/webp,image/heic,.heic",
+    multiple: true,
+    supportsTargetSize: false,
+    supportsCustomControls: true,
+    title: { en: "ID & Passport Photos", id: "Pas Foto" },
+    shortDesc: {
+      en: "Crop to 3×4, 4×6, 35×45 mm or 2×2 in, swap the background to red, blue or white, and fill a 4R or A4 sheet.",
+      id: "Potong ke 3×4, 4×6, 35×45 mm atau 2×2 in, ganti latar merah, biru atau putih, lalu penuhi kertas 4R atau A4.",
+    },
+    relatedSlugs: ["photo-prints", "remove-background", "id-card-copy"],
+  },
+  {
+    slug: "photo-prints",
+    category: "make",
+    executionMode: "browser",
+    iconName: "Images",
+    acceptedExtensions: [".jpg", ".jpeg", ".png", ".webp", ".heic"],
+    acceptAttr: "image/jpeg,image/png,image/webp,image/heic,.heic",
+    multiple: true,
+    supportsTargetSize: false,
+    supportsCustomControls: true,
+    title: { en: "Photo Prints", id: "Cetak Foto" },
+    shortDesc: {
+      en: "Lay out photos as 3R, 4R, 5R or wallet prints on A4 or photo paper, with borders and captions.",
+      id: "Susun foto ukuran 3R, 4R, 5R atau dompet di A4 atau kertas foto, lengkap dengan bingkai dan keterangan.",
+    },
+    relatedSlugs: ["id-photo", "images-to-pdf", "imposition-pdf"],
+  },
+  {
+    slug: "labels-envelopes",
+    category: "make",
+    executionMode: "browser",
+    iconName: "Tag",
+    acceptedExtensions: [],
+    acceptAttr: "",
+    multiple: false,
+    supportsTargetSize: false,
+    supportsCustomControls: true,
+    title: { en: "Labels & Envelopes", id: "Label & Amplop" },
+    shortDesc: {
+      en: "Print address labels on A4 and Letter sheets or address envelopes, from typed text or a spreadsheet.",
+      id: "Cetak label alamat di lembar A4 dan Letter atau tulis amplop, dari teks atau spreadsheet.",
+    },
+    relatedSlugs: ["mail-merge", "qr-barcode", "step-repeat-pdf"],
+  },
+  {
+    slug: "mail-merge",
+    category: "make",
+    executionMode: "browser",
+    iconName: "Award",
+    acceptedExtensions: [".pdf", ".png", ".jpg", ".jpeg"],
+    acceptAttr: ".pdf,application/pdf,image/png,image/jpeg",
+    multiple: false,
+    supportsTargetSize: false,
+    supportsCustomControls: true,
+    title: { en: "Certificates & Badges (Mail Merge)", id: "Sertifikat & Name Tag (Mail Merge)" },
+    shortDesc: {
+      en: "Put names from a list onto your certificate, badge or invitation design: one page per person.",
+      id: "Tempel nama dari daftar ke desain sertifikat, name tag atau undangan: satu halaman per orang.",
+    },
+    relatedSlugs: ["labels-envelopes", "header-footer-pdf", "merge-pdf"],
+  },
+  {
+    slug: "qr-barcode",
+    category: "make",
+    executionMode: "browser",
+    iconName: "QrCode",
+    acceptedExtensions: [],
+    acceptAttr: "",
+    multiple: false,
+    supportsTargetSize: false,
+    supportsCustomControls: true,
+    title: { en: "QR & Barcode Maker", id: "Pembuat QR & Barcode" },
+    shortDesc: {
+      en: "Make QR codes for links, Wi-Fi, contacts or WhatsApp, plus Code 128 and EAN-13 barcodes, as PDF, SVG or PNG.",
+      id: "Buat kode QR untuk tautan, Wi-Fi, kontak atau WhatsApp, juga barcode Code 128 dan EAN-13, sebagai PDF, SVG atau PNG.",
+    },
+    relatedSlugs: ["labels-envelopes", "stamp-pdf", "step-repeat-pdf"],
+  },
+  {
+    slug: "paper-generator",
+    category: "make",
+    executionMode: "browser",
+    iconName: "Grid2x2",
+    acceptedExtensions: [],
+    acceptAttr: "",
+    multiple: false,
+    supportsTargetSize: false,
+    supportsCustomControls: true,
+    title: { en: "Printable Paper", id: "Kertas Siap Cetak" },
+    shortDesc: {
+      en: "Graph, dot grid, lined, handwriting practice, isometric, music staff, calligraphy and Cornell paper in any size.",
+      id: "Kertas kotak, titik, bergaris, latihan menulis, isometrik, paranada, kaligrafi dan Cornell di ukuran apa saja.",
+    },
+    relatedSlugs: ["calendar-planner", "booklet-pdf", "imposition-pdf"],
+  },
+  {
+    slug: "calendar-planner",
+    category: "make",
+    executionMode: "browser",
+    iconName: "CalendarDays",
+    acceptedExtensions: [],
+    acceptAttr: "",
+    multiple: false,
+    supportsTargetSize: false,
+    supportsCustomControls: true,
+    title: { en: "Calendars & Planners", id: "Kalender & Agenda" },
+    shortDesc: {
+      en: "Monthly and yearly calendars, weekly planners, habit trackers and checklists in Indonesian or English.",
+      id: "Kalender bulanan dan tahunan, agenda mingguan, pelacak kebiasaan dan daftar periksa dalam bahasa Indonesia atau Inggris.",
+    },
+    relatedSlugs: ["paper-generator", "booklet-pdf", "labels-envelopes"],
   },
 ];
 

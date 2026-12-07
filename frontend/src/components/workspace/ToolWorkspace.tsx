@@ -6,6 +6,7 @@ import { formatUserFriendlyError } from "@/lib/errors/humanizeError";
 import { ExportActions } from "@/components/shared/ExportActions";
 import { StepTrail } from "./StepTrail";
 import { InputPreview } from "./InputPreview";
+import { GeneratorReady } from "@/components/kit/GeneratorReady";
 import { intentForSlug } from "@/lib/tools/intents";
 import { getKit } from "@/lib/kit";
 import { KitError, defaultParams, type KitParams } from "@/lib/kit/types";
@@ -356,8 +357,8 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
   const [kitParams, setKitParams] = useState<KitParams>(() => (kit ? defaultParams(kit) : {}));
   const needsFiles = kit?.needsFiles !== false;
   const [centerTab, setCenterTab] = useState<"canvas" | "output">("canvas");
-  const [mobilePane, setMobilePane] = useState<"files" | "canvas" | "inspector">("files");
-  const [showFilesPane, setShowFilesPane] = useState(true);
+  const [mobilePane, setMobilePane] = useState<"files" | "canvas" | "inspector">(needsFiles ? "files" : "inspector");
+  const [showFilesPane, setShowFilesPane] = useState(needsFiles);
   const [showInspector, setShowInspector] = useState(true);
   const [lastRunMs, setLastRunMs] = useState<number | null>(null);
   const [lastSaved, setLastSaved] = useState<string | null>(null);
@@ -549,8 +550,9 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
       });
       setFileProgress({ ...progressSnapshot });
       const total = Math.max(1, files.length);
-      const sum = Object.values(progressSnapshot).reduce((acc, s) => acc + s.percent, 0);
-      const doneCount = Object.values(progressSnapshot).filter((s) => s.stage === "done").length;
+      // Generators run with no input files: the patch itself is the whole job's progress.
+      const sum = files.length ? Object.values(progressSnapshot).reduce((acc, s) => acc + s.percent, 0) : patch.percent;
+      const doneCount = files.length ? Object.values(progressSnapshot).filter((s) => s.stage === "done").length : patch.stage === "done" ? 1 : 0;
       const allDone = doneCount === total;
       setOverallProgress({
         percent: allDone ? 100 : Math.min(99, Math.round(sum / total)),
@@ -2414,7 +2416,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
             </div>
           </div>
 
-          <StepTrail step={files.length === 0 ? 1 : results.length > 0 || compareResult ? 3 : 2} locale={locale} />
+          <StepTrail step={results.length > 0 || compareResult ? 3 : files.length === 0 && needsFiles ? 1 : 2} locale={locale} />
 
           <div className="flex flex-wrap items-center gap-1.5">
             {tool.supportsCustomControls && (
@@ -2697,7 +2699,9 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
 
           <div className="scroll-thin flex-1 overflow-y-auto p-3 sm:p-4">
             {activeCenterTab === "canvas" ? (
-              files.length === 0 ? (
+              files.length === 0 && !needsFiles ? (
+                <GeneratorReady locale={locale} processing={processing} onRun={() => void handleRun()} />
+              ) : files.length === 0 ? (
                 <button
                   type="button"
                   onDragOver={(e) => e.preventDefault()}

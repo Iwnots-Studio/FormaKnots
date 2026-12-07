@@ -43,6 +43,15 @@ describe("rotation mapping", () => {
 });
 
 describe("planner", () => {
+  it("does not report overflow when the grid turns cells to fit (4R prints on A4)", () => {
+    const spec: PrintSpec = { ...DEFAULT_SPEC, mode: "nup", marginMm: 4, gutterXMm: 3, gutterYMm: 3, bleed: { mm: 0, generate: "none" }, marks: { ...DEFAULT_SPEC.marks, crop: false } };
+    const pg: SrcPage = { w: 288, h: 432, bleed: 0 };
+    const plan = planJob(spec, [pg, pg]);
+    expect(plan.warnings).not.toContain("overflow");
+    expect(plan.summary.slots).toBe(2);
+    expect(plan.sheets[0].placements.every((p) => p.rotate === 90 || p.rotate === 270)).toBe(true);
+  });
+
   it("auto-fits ten 85x55 business cards on A4 with 5 mm margin and no gutter", () => {
     const plan = planJob(spec({ mode: "step", gutterXMm: 0, gutterYMm: 0, bleed: { mm: 0, generate: "none" }, marks: { ...DEFAULT_SPEC.marks, crop: false } }), [card]);
     expect(plan.summary.slots).toBe(10);

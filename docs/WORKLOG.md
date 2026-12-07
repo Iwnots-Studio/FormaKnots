@@ -310,3 +310,25 @@ This file maintains a transparent, chronological record of all research, plannin
 - **Docs**: [`updates/`](./updates/README.md) rewritten (README, user/developer/test guides), `releases/v0.3.1.md`, CHANGELOG `[0.3.1]` (not yet released), this entry. Root `README.md` and `INSTALL.md` still list v0.3.0 assets; update after the release exists.
 - Local builds in this sandbox need Google Fonts stubbed (no network); `layout.tsx` carries only the intended two-line change.
 - **Public key added** (same day): minisign public key `613A3C150E75F657` placed in `tauri.updater.conf.json` (structure checked: `Ed` + key ID matches the comment, 42 bytes; `enable-updater.mjs --check` passes). Not verified: that the GitHub secrets `TAURI_SIGNING_PRIVATE_KEY`(+`_PASSWORD`) hold the matching private key; a mismatch makes release signatures fail verification on user devices.
+
+## 2026-12-07 — v0.4 redesign + feature packs (branch `claude/elegant-newton-1fpnaz`)
+- **Request**: a major redesign that looks better and is easier to use, plus many more features: Adobe-style PDF plugins, print production, daily-life printables, and scan helpers. The earlier redesign bundle had not been applied, so it was merged onto the latest main (vault, reminders, sync, updates kept).
+- **Skills used**:
+  - `impeccable` (shape and craft floor). Its launcher was unavailable, so its reference files were read directly.
+  - `frontend-design`, `better-typography`, `emil-design-eng`, `ponytail` (reuse existing engines, no new dependencies).
+- **Built, by phase**:
+  - Merge.
+  - Paper-desk redesign: intents, hubs, step trail, Simple/Advanced.
+  - Kit framework and the Acrobat pack.
+  - Prepress pack: worker `prepress_service.py`, CutContour.
+  - Make pack: `lib/make/{codes,sheets}.ts`, `lib/kit/make.ts`, and an empty state for tools that need no upload (`GeneratorReady`).
+- **Bugs caught**:
+  - Planner overflow check ignored rotated cells.
+  - `encodable()` turned line breaks into "?" on labels.
+  - Generator jobs showed 0 % progress and a meaningless "0 B saved" bar.
+  - The generic SEO copy told people to drop files into tools that take no upload.
+- **Verified (Make pack)**:
+  - Vitest 348 tests, including QR geometry decoded back with `jsqr`, Code 128 and EAN-13 check symbols, leap-year month grids, label slot geometry and mail-merge naming.
+  - tsc and eslint are clean.
+  - Browser runs of QR, ID photo (red background, nine 3×4 on 4R), photo prints (two 4R on A4), labels, year calendar and handwriting paper. The output PDFs were rendered and checked by eye.
+- **Not verified**: printing on real printers or label stock; background swap on real portraits (it is a heuristic matte); Tauri and Android builds.

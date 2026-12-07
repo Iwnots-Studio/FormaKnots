@@ -595,7 +595,7 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
     await page.goto("/");
 
     const sections = page.locator("[data-category-section]");
-    await expect(sections).toHaveCount(9);
+    await expect(sections).toHaveCount(10);
     await expect(sections.first()).toHaveAttribute("data-category-section", "popular");
     await sections.first().scrollIntoViewIfNeeded();
     await page.screenshot({
