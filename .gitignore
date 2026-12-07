@@ -50,3 +50,7 @@ tmp/
 temp/
 *.log
 npm-debug.log*
+
+# Generated offline engine assets (copied by frontend/scripts/sync-vendor-assets.mjs)
+frontend/public/vendor/ffmpeg/core/
+frontend/public/vendor/tesseract/

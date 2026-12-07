@@ -9,6 +9,8 @@
 ## Live Preview (`v0.2.9`)
 
 > **[Open Complete All-Pages Visual Preview Gallery (`32` Live Screenshots) → `docs/PREVIEW.md`](./docs/PREVIEW.md)**
+
+> **Brankas (password, API key, TOTP — Windows & Android) → [`docs/vault/README.md`](./docs/vault/README.md)**
 > Covers every route (`/`, `/studio`, `/pipeline`, `/history`, `/privacy`, `/compare/formaknot-vs-smallpdf`) and representative live tool runs across all **7** categories.
 
 ### 1. Launcher, Dark Mode & Most Popular Dashboard (`40` Tools in `Most Popular` + `7` Categories)

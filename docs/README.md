@@ -15,5 +15,7 @@ Welcome to the central technical documentation for **FormaKnot** by **IWNOTS** *
 | [API_REFERENCE.md](./API_REFERENCE.md) | Complete FastAPI `/api/v1` endpoint catalog, JSON payload schemas, response headers, and `curl` examples. |
 | [SEO_STRATEGY.md](./SEO_STRATEGY.md) | URL hierarchy, `generateMetadata`, `robots.txt`, `sitemap.xml`, JSON-LD structured data, and GEO/E-E-A-T strategy. |
 | [VALIDATION_REPORT.md](./VALIDATION_REPORT.md) | Multi-breakpoint (`375px`–`1440px`) Light/Dark visual verification audit and Playwright E2E evidence. |
+| [vault/README.md](./vault/README.md) | **Brankas (Password, API Key, TOTP)** — panduan pengguna, keamanan, panduan pengembang, build & rilis, FAQ. Desain: [ARCHITECTURE_VAULT_REMINDERS.md](./ARCHITECTURE_VAULT_REMINDERS.md). |
+| [reminders/README.md](./reminders/README.md) | **Pengingat** — panduan pengguna, panduan pengembang, dan laporan QA browser (Brankas + Pengingat). |
 | [WORKLOG.md](./WORKLOG.md) | Transparent chronological log of all research, skills applied, files created/modified, test outputs, and fixes. |
 | [CHANGELOG.md](./CHANGELOG.md) | Versioned milestone release summary. |

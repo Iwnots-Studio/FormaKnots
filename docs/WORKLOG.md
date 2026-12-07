@@ -251,3 +251,12 @@ This file maintains a transparent, chronological record of all research, plannin
 - **Android Split Save-to-Folder (SAF) & Direct Share Actions (`MainActivity.java`, `runtime.ts`, `ExportActions.tsx`, `WorkerConnectionCard.tsx`)**:
   - Replaced single-action Capacitor Share export on Android with two separate actions across `BeforeAfterInspector`, `ToolWorkspace` batch ZIP, `PdfStudioWorkspace`, `PipelineBuilder`, and `/history` via shared `<ExportActions />`: **Download / Unduh** saves to the user's Android Storage Access Framework destination (`ACTION_CREATE_DOCUMENT` picker per download or persistent `ACTION_OPEN_DOCUMENT_TREE` default folder configurable inline and in `/privacy`), while **Share / Bagikan** invokes the native Share Sheet directly (`@capacitor/share` / Web Share API).
   - Verified with `npm test` (`22 passed`), `npm run lint` (`0 errors, 0 warnings`), `npm run build` + `npm run build:native`, Playwright E2E (`15 passed (22.1s)` + static `frontend/out/` `mobile-fallback.spec.ts` `1 passed (2.1s)`), `apksigner verify` (v1+v2 `true`), APK chunk verification (`saveFileToUserLocation`), and rebuilt signed `APK` (`5.47 MB`), `AAB` (`5.30 MB`), Windows `NSIS` (`291.21 MB`), and `Portable ZIP` (`294.53 MB`).
+
+---
+
+## Phase — M4 Reminders + live browser QA (2026-12-07)
+- **Built**: reminders domain, IDB repository, provider/drawer/editor/bell/strip/toast, vault reminder sync, platform notifications bridge, `focusables` a11y helper, `noNetwork` scan test.
+- **Skills**: browser-qa, testing-qa, ui-review (reports in [`reminders/LAPORAN_QA.md`](./reminders/LAPORAN_QA.md)).
+- **Bugs caught by live QA & fixed**: focus-trap escape; OS-notification checkbox silent; missing year on overdue; Back button left page; Navbar hamburger off-screen; CSV re-import duplicated logins; raw English validation errors; file-picker focus invisible; new Recovery Key unsaveable/uncopyable; stale-tab raw error; landmark/ARIA/contrast issues; orange CTA contrast.
+- **Verification**: Vitest 145/145 (4 time zones), tsc + eslint clean, Playwright suites qa2–qa11 pass, axe: 0 violations in new areas.
+- **Not verified**: native Windows/Android runs, Capacitor LocalNotifications, Core Web Vitals, pixel baselines.
