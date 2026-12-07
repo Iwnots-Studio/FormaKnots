@@ -39,7 +39,7 @@ Perangkat A (tuan rumah)                         Perangkat B (penyambung)
 - QR #1 membawa SDP, yang memuat **fingerprint sertifikat DTLS**. Karena QR dipindai langsung secara fisik, penyerang di jaringan tidak bisa menyisipkan fingerprint lain tanpa menukar QR itu sendiri.
 - HMAC pada QR #2 membuktikan penjawab memegang S, bukan sekadar orang yang bisa mengirim answer.
 - **Cadangan tanpa kamera:** kode yang sama berupa teks (salin/tempel). Peringatkan pengguna: kode teks memuat S, kirim hanya lewat kanal yang ia percaya.
-- SDP dikompresi (`deflate-raw`) lalu base64url agar muat dalam satu QR (±700 karakter dalam uji; QR dirender 480 px dan terbaca balik oleh jsQR). SDP hanya memakai kandidat host (`iceServers: []`: nol permintaan keluar). **Diganti oleh addendum 5 (FK3/FK4, 2026-12-07)**; format ini tetap dapat dibaca.
+- SDP dikompresi (`deflate-raw`) lalu base64url agar muat dalam satu QR (±700 karakter dalam uji; QR dirender 480 px dan terbaca balik oleh jsQR). SDP hanya memakai kandidat host (`iceServers: []`: nol permintaan keluar). **Diganti oleh addendum 5 (FK3/FK4) lalu addendum 6 (FK5/FK6, 2026-12-07)**; format FK1/FK2 tetap dapat dibaca.
 - **Kamera & mDNS:** Chromium menyamarkan alamat lokal sebagai nama `*.local` kecuali halaman sedang memegang akses kamera. *(Diubah oleh addendum 5: kamera kini sesuai permintaan; perangkat yang hanya menampilkan QR tidak membukanya.)*
 
 ## 3. Kanal aman (lapis aplikasi)
@@ -142,12 +142,32 @@ Panduan lengkap: [`PANDUAN_PENGEMBANG.md`](./PANDUAN_PENGEMBANG.md). Skenario uj
 
 | # | Keputusan | Alasan |
 | :-: | :--- | :--- |
-| D1 | Kode ringkas **FK3** (tawaran) dan **FK4** (balasan): hanya ICE ufrag/pwd, fingerprint DTLS SHA-256, dan hingga 6 kandidat host, dalam biner. SDP standar dibangun ulang di sisi pembaca. Tawaran ±170 karakter, balasan ±120 (sebelumnya ±600 dan ±570). Deflate tidak membantu karena isinya acak. FK1/FK2 tetap dapat dibaca; SDP tanpa fingerprint jatuh balik ke FK1/FK2. | QR lebih jarang dan lebih mudah terbaca; balasan cukup pendek untuk disalin/ditempel. |
-| D2 | MAC balasan: `HMAC-SHA256(S, "fks3|reply|" + body)` dipotong 80 bit, dibandingkan *constant-time*. | Satu percobaan per tawaran dalam jendela 10 menit; 2^-80 cukup. Pembaca juga menolak byte sisa, panjang di luar batas, dan karakter kredensial non-cetak (mencegah penyisipan baris SDP). |
-| D3 | Jendela pairing 10 menit (`PAIRING_WINDOW_MS`) untuk seluruh pertukaran manual, kode galat `expired` terpisah. Kegagalan jaringan sungguhan tetap cepat lewat status ICE `failed`. Sebelumnya 30 detik dihitung sejak QR pertama dibuat. | Pertukaran manual membutuhkan waktu. |
+| D1 | (digantikan D5) Kode ringkas **FK3** (tawaran) dan **FK4** (balasan): hanya ICE ufrag/pwd, fingerprint DTLS SHA-256, dan hingga 6 kandidat host, dalam biner. SDP standar dibangun ulang di sisi pembaca. Tawaran ±170 karakter, balasan ±120 (sebelumnya ±600 dan ±570). Deflate tidak membantu karena isinya acak. FK1/FK2 tetap dapat dibaca; SDP tanpa fingerprint jatuh balik ke FK1/FK2. | QR lebih jarang dan lebih mudah terbaca; balasan cukup pendek untuk disalin/ditempel. |
+| D2 | (digantikan D5) MAC balasan: `HMAC-SHA256(S, "fks3|reply|" + body)` dipotong 80 bit, dibandingkan *constant-time*. | Satu percobaan per tawaran dalam jendela 10 menit; 2^-80 cukup. Pembaca juga menolak byte sisa, panjang di luar batas, dan karakter kredensial non-cetak (mencegah penyisipan baris SDP). |
+| D3 | (jendela diubah jadi 30 menit oleh D7) Jendela pairing 10 menit (`PAIRING_WINDOW_MS`) untuk seluruh pertukaran manual, kode galat `expired` terpisah. Kegagalan jaringan sungguhan tetap cepat lewat status ICE `failed`. Sebelumnya 30 detik dihitung sejak QR pertama dibuat. | Pertukaran manual membutuhkan waktu. |
 | D4 | Kamera hanya sesuai permintaan: perangkat yang menampilkan QR tidak membukanya; HP yang memindai membukanya otomatis; laptop punya tombol, daftar pemilih kamera (`facingMode` hanya `ideal`, `deviceId` eksak saat dipilih). Timeout menunggu izin 60 dtk, tidak memblokir tempel-kode. | Laptop tanpa kamera/webcam kurang praktis untuk memindai layar HP. |
 
 **Ditolak:** (a) server relay sinyal: melanggar "tanpa server" dan butuh host eksternal di CSP; (b) desktop sebagai penerima LAN (port lokal, firewall, cleartext Android): besar dan tidak dapat diuji penuh di sini. Karena itu alur satu-scan sejati ala WhatsApp Desktop **tidak** dicapai: balasan HP tetap harus sampai ke desktop (tempel/ketik, atau webcam). Yang berkurang: tidak ada lagi keharusan memindai di laptop.
 
 **Risiko yang diketahui:** tanpa kamera, perangkat penampil QR mengiklankan nama mDNS (`*.local`). Terukur di Chromium: kode tawaran berisi satu kandidat mDNS. Antar dua konteks Chrome pada satu mesin sambungan terbentuk; di LAN nyata bergantung pada HP yang memegang kamera (alamat IP asli). Dua laptop tanpa kamera belum teruji; solusi: nyalakan kamera di salah satunya.
 
+---
+
+## Addendum 6 — Kode lebih pendek (FK5/FK6) dan jendela 30 menit (2026-12-07)
+
+**Latar:** kode FK3 (±170 karakter) masih dianggap terlalu panjang; diminta setara kode OTP 6-8 digit. Di HP, jendela 10 menit habis karena berpindah aplikasi (menyalin kode, membuka aplikasi lain) ikut dihitung; pesan "kode kedaluwarsa" muncul.
+
+**Batas yang tidak bisa dilewati tanpa server:** kode 6-8 digit hanya ±20-27 bit. Sidik jari DTLS saja 256 bit, dan alamat lawan (IP+port) harus sampai ke sisi yang lain. Kode sependek OTP hanya mungkin bila sebuah server (relay sinyal) menyimpan tawaran/balasan dan kode itu cuma kunci pencarian. Opsi relay ditawarkan dan **ditolak** (tetap tanpa server), jadi ukuran yang dikejar adalah yang sependek mungkin tanpa server.
+
+**Keputusan (D5-D8)**
+
+| # | Keputusan | Alasan |
+| :-: | :--- | :--- |
+| D5 | **FK5** (tawaran) = `b64u(secret(16) \| body)`; **FK6** (balasan) = `b64u(body \| tag(8))`, `tag = HMAC(secret, "fks5|reply|" + body)[0..8]`. Terukur di Chromium nyata: tawaran **95** karakter, balasan **84** (sebelumnya ±170 / ±120). Rahasia 16 byte (128 bit, cukup untuk satu kali pakai); salt AES-GCM diturunkan dari rahasia (`deriveSalt`), tidak lagi dikirim. Tag 64 bit: satu percobaan per tawaran dalam jendela 30 menit. | Setiap byte yang dibuang memendekkan kode; 64 bit cukup untuk satu percobaan. |
+| D6 | **Kredensial ICE diturunkan dari rahasia** (HKDF/HMAC, label berbeda untuk tuan rumah dan penyambung; ufrag 8 karakter, pwd 24 karakter) dan dipasang dengan mengubah SDP lokal sebelum `setLocalDescription`. Kode hanya memuat bendera "diturunkan", sehingga ufrag/pwd (±30 karakter) tidak ikut dikirim. Setelah `setLocalDescription`, kode memeriksa bahwa browser benar-benar memakainya; bila tidak, koneksi dibuat ulang dan kredensial dikirim eksplisit (bendera bit2 = 0). | Memotong ±30-35 karakter per kode tanpa menurunkan keamanan: pwd ICE bukan rahasia kriptografis utama (kanal aplikasi AES-GCM dari rahasia tetap dipakai di atas DTLS). |
+| D7 | Jendela pairing **30 menit** (`PAIRING_WINDOW_MS`). | Pindah aplikasi di HP memakan waktu; 30 menit masih satu sesi pairing, dan kode tetap satu kali pakai. |
+| D8 | Pemangkasan kandidat: IPv4 yang bisa dipakai (maks. 6), kalau tidak ada mDNS (maks. 2), kalau tidak ada IPv6 (maks. 2). Loopback, link-local, dan alamat tidak ditentukan dibuang. | Kandidat mDNS/IPv6 berlebih ±20 byte per kandidat dan jarang membantu bila IPv4 ada. |
+
+**Kompatibilitas:** FK1/FK2 tetap terbaca. Balasan untuk tawaran FK1 dari perangkat v0.3.0 dibuat sebagai FK2 (tuan rumah lama tidak bisa membaca FK6). Sebaliknya, perangkat v0.3.0 **tidak** bisa membaca FK5/FK6 dan FK3/FK4: pasangan HP v0.3.0 dengan versi baru perlu memperbarui keduanya. FK3/FK4 hanya ada di cabang pengembangan dan tidak dibaca lagi.
+
+**Belum diverifikasi:** pengubahan SDP untuk kredensial pada Android WebView, WebKit (iOS), dan Firefox (pemeriksaan pasca-pasang dan jalur jatuh-balik ada, tetapi belum dijalankan di sana); pairing di HP dan PC nyata dengan jendela 30 menit.

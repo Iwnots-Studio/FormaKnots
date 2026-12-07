@@ -28,7 +28,7 @@ Centang jenis data yang mau disamakan. Pilihan dipakai oleh kedua sisi; yang dis
 
 Di perangkat pertama (disarankan laptop/PC) pilih **Tampilkan kode (QR) di perangkat ini**. Muncul QR "Langkah 1" beserta kode teks pendek (±170 karakter). Biarkan layar tetap menyala. **Perangkat ini tidak membutuhkan kamera.**
 
-> Kode berlaku sekitar **10 menit**, jadi tidak perlu terburu-buru. Jika habis atau salah, tekan **Buat kode baru**.
+> Kode berlaku sekitar **30 menit**, jadi tidak perlu terburu-buru. Jika habis atau salah, tekan **Buat kode baru**.
 
 ### 3. Perangkat kedua memindai
 
