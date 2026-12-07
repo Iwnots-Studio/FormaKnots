@@ -1,0 +1,413 @@
+import { VaultCryptoError } from "../crypto/bytes";
+import { decryptRecord, encryptRecord, type EncryptedRecord, type VaultKey } from "../crypto/envelope";
+import { validateExportFile, VAULT_FORMAT, VAULT_VERSION, type Tombstone, type VaultExportFile, type VaultHeader } from "../crypto/format";
+import type { KdfParams } from "../crypto/kdf";
+import { generateTotp } from "../crypto/totp";
+import {
+  changeMasterPassword,
+  createVault,
+  rotateRecoveryKey,
+  unlockWithPassword,
+  unlockWithRecoveryKey,
+  verifyMasterPassword,
+} from "../core";
+import { auditItems, type AuditFinding } from "../domain/audit";
+import { importPasswordCsv, type CsvFormat } from "../domain/csvImport";
+import { sanitizeEnvVarName } from "../domain/providerDetect";
+import type { ItemDraft, ItemSummary, SecretField, VaultItem } from "../domain/types";
+import { normalizeDraft, toSummary } from "../domain/validate";
+import type { VaultRepository } from "../ports";
+
+/**
+ * Everything that touches the Vault Key. Runs inside vault.worker.ts; the UI talks to it only
+ * through the RPC protocol. Kept free of worker globals so it can be unit-tested directly.
+ */
+
+/** Same site + username + password = the same login for import de-duplication (title is ignored on purpose). */
+function loginDupKey(it: { title: string; urls: string[]; username: string; password: string }): string {
+  const raw = (it.urls[0] ?? "").trim().toLowerCase();
+  let site = raw;
+  try {
+    site = new URL(/^[a-z][a-z0-9+.-]*:\/\//.test(raw) ? raw : `https://${raw}`).hostname.replace(/^www\./, "");
+  } catch {
+    /* keep raw */
+  }
+  return [site || it.title.trim().toLowerCase(), it.username.trim().toLowerCase(), it.password].join("\u0000");
+}
+
+export class VaultStateError extends Error {
+  constructor(public readonly code: "locked" | "exists" | "missing" | "not_found" | "wrong_password", message: string) {
+    super(message);
+    this.name = "VaultStateError";
+  }
+}
+
+export interface VaultServiceDeps {
+  now?: () => Date;
+  newId?: () => string;
+  /** Fixed KDF params (tests); production calibrates on the device. */
+  kdf?: () => KdfParams;
+}
+
+interface Entry {
+  item: VaultItem;
+  rev: number;
+}
+
+export interface UnlockResult {
+  summaries: ItemSummary[];
+  findings: AuditFinding[];
+  /** Records that failed their integrity check (shown to the user, never silently dropped). */
+  corruptIds: string[];
+}
+
+export interface ImportReport {
+  added: number;
+  updated: number;
+  deleted: number;
+  skipped: Array<{ line: number; reason: string }>;
+  warnings: Array<{ line: number; reason: string }>;
+  format?: CsvFormat | "fkvault";
+}
+
+function sortSummaries(list: ItemSummary[]): ItemSummary[] {
+  return list.sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.title.localeCompare(b.title));
+}
+
+function csvCell(v: string): string {
+  return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}
+
+function envValue(v: string): string {
+  return `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\$/g, "\\$").replace(/\r?\n/g, "\\n")}"`;
+}
+
+export function createVaultService(repo: VaultRepository, deps: VaultServiceDeps = {}) {
+  const now = deps.now ?? (() => new Date());
+  const newId = deps.newId ?? (() => crypto.randomUUID());
+
+  let header: VaultHeader | null = null;
+  let vk: VaultKey | null = null;
+  let entries = new Map<string, Entry>();
+
+  function requireUnlocked(): { header: VaultHeader; vk: VaultKey } {
+    if (!header || !vk) throw new VaultStateError("locked", "The vault is locked.");
+    return { header, vk };
+  }
+
+  function requireEntry(id: string): Entry {
+    const e = entries.get(id);
+    if (!e) throw new VaultStateError("not_found", "Item not found.");
+    return e;
+  }
+
+  function summaries(): ItemSummary[] {
+    return sortSummaries([...entries.values()].map((e) => toSummary(e.item)));
+  }
+
+  async function loadAll(h: VaultHeader, key: VaultKey): Promise<UnlockResult> {
+    const records = await repo.listRecords();
+    const next = new Map<string, Entry>();
+    const corruptIds: string[] = [];
+    for (const rec of records) {
+      try {
+        next.set(rec.id, { item: await decryptRecord<VaultItem>(key, rec), rev: rec.rev });
+      } catch {
+        corruptIds.push(rec.id);
+      }
+    }
+    header = h;
+    vk = key;
+    entries = next;
+    return { summaries: summaries(), findings: auditItems([...next.values()].map((e) => e.item), now()), corruptIds };
+  }
+
+  async function loadHeader(): Promise<VaultHeader> {
+    const h = await repo.getHeader();
+    if (!h) throw new VaultStateError("missing", "No vault exists on this device yet.");
+    return h;
+  }
+
+  async function writeEntry(item: VaultItem, rev: number): Promise<EncryptedRecord> {
+    const { vk: key } = requireUnlocked();
+    return encryptRecord(key, item.id, rev, item, item.updatedAt);
+  }
+
+  return {
+    async status(): Promise<{ exists: boolean; unlocked: boolean }> {
+      return { exists: Boolean(await repo.getHeader()), unlocked: Boolean(vk) };
+    },
+
+    async create(password: string): Promise<{ recoveryKey: string } & UnlockResult> {
+      if (await repo.getHeader()) throw new VaultStateError("exists", "A vault already exists on this device.");
+      const created = await createVault(password, { kdf: deps.kdf?.(), now: now() });
+      await repo.putHeader(created.header);
+      const result = await loadAll(created.header, created.vaultKey);
+      return { recoveryKey: created.recoveryKeyDisplay, ...result };
+    },
+
+    async unlock(password: string): Promise<UnlockResult> {
+      const h = await loadHeader();
+      return loadAll(h, await unlockWithPassword(h, password));
+    },
+
+    async unlockWithRecovery(recoveryKey: string): Promise<UnlockResult> {
+      const h = await loadHeader();
+      return loadAll(h, await unlockWithRecoveryKey(h, recoveryKey));
+    },
+
+    /**
+     * Forgot-password flow as ONE operation: verify the Recovery Key, set the new master password,
+     * persist, and only then report the vault as unlocked. (Doing unlock + change as two calls let a
+     * fast "Lock" terminate the worker between them and silently drop the new password.)
+     */
+    async resetPasswordWithRecovery(recoveryKey: string, newPassword: string): Promise<UnlockResult> {
+      const h = await loadHeader();
+      const changed = await changeMasterPassword(h, { recoveryKey }, newPassword, { kdf: deps.kdf?.(), now: now() });
+      await repo.putHeader(changed.header);
+      return loadAll(changed.header, changed.vaultKey);
+    },
+
+    lock(): void {
+      header = null;
+      vk = null;
+      entries = new Map();
+    },
+
+    list(): ItemSummary[] {
+      requireUnlocked();
+      return summaries();
+    },
+
+    audit(): AuditFinding[] {
+      requireUnlocked();
+      return auditItems([...entries.values()].map((e) => e.item), now());
+    },
+
+    /** One secret value, on explicit user action (reveal / copy). */
+    getSecret(id: string, field: SecretField): string {
+      requireUnlocked();
+      const item = requireEntry(id).item;
+      switch (field) {
+        case "password":
+          return item.kind === "login" ? item.password : "";
+        case "secret":
+          return item.kind === "apiKey" ? item.secret : "";
+        case "body":
+          return item.kind === "note" ? item.body : "";
+        case "notes":
+          return item.notes ?? "";
+        case "totp":
+          return item.kind === "login" && item.totp ? item.totp.secret : "";
+        default:
+          return "";
+      }
+    },
+
+    /** Full item for the editor (the user opened "Edit"). */
+    getItem(id: string): VaultItem {
+      requireUnlocked();
+      return structuredClone(requireEntry(id).item);
+    },
+
+    async totp(id: string): Promise<{ code: string; secondsRemaining: number; period: number } | null> {
+      requireUnlocked();
+      const item = requireEntry(id).item;
+      if (item.kind !== "login" || !item.totp) return null;
+      const r = await generateTotp(item.totp, now().getTime());
+      return { ...r, period: item.totp.period };
+    },
+
+    async upsert(draft: ItemDraft): Promise<ItemSummary> {
+      requireUnlocked();
+      const id = draft.id && entries.has(draft.id) ? draft.id : newId();
+      const prev = entries.get(id);
+      const item = normalizeDraft(draft, id, now().toISOString(), prev?.item);
+      const rev = (prev?.rev ?? 0) + 1;
+      await repo.putRecord(await writeEntry(item, rev));
+      entries.set(id, { item, rev });
+      return toSummary(item);
+    },
+
+    async remove(id: string): Promise<void> {
+      requireUnlocked();
+      requireEntry(id);
+      await repo.deleteRecord(id, now().toISOString());
+      entries.delete(id);
+    },
+
+    async markRotated(id: string): Promise<ItemSummary> {
+      requireUnlocked();
+      const e = requireEntry(id);
+      if (e.item.kind !== "apiKey") throw new VaultStateError("not_found", "Only API keys can be rotated.");
+      const ts = now().toISOString();
+      const item: VaultItem = { ...e.item, lastRotatedAt: ts, updatedAt: ts };
+      await repo.putRecord(await writeEntry(item, e.rev + 1));
+      entries.set(id, { item, rev: e.rev + 1 });
+      return toSummary(item);
+    },
+
+    async verifyPassword(password: string): Promise<boolean> {
+      const { header: h } = requireUnlocked();
+      return verifyMasterPassword(h, password);
+    },
+
+    async changePassword(proof: { password: string } | { recoveryKey: string }, nextPassword: string): Promise<void> {
+      const { header: h } = requireUnlocked();
+      const changed = await changeMasterPassword(h, proof, nextPassword, { kdf: deps.kdf?.(), now: now() });
+      await repo.putHeader(changed.header);
+      header = changed.header;
+      vk = changed.vaultKey;
+    },
+
+    async rotateRecovery(password: string): Promise<string> {
+      const { header: h } = requireUnlocked();
+      const rotated = await rotateRecoveryKey(h, password, { now: now() });
+      await repo.putHeader(rotated.header);
+      header = rotated.header;
+      return rotated.recoveryKeyDisplay;
+    },
+
+    /** Encrypted backup (.fkvault). Safe to store anywhere; still needs the password to open. */
+    async exportBackup(): Promise<string> {
+      const { header: h } = requireUnlocked();
+      const file: VaultExportFile = {
+        format: VAULT_FORMAT,
+        version: VAULT_VERSION,
+        kind: "backup",
+        exportedAt: now().toISOString(),
+        header: h,
+        items: await repo.listRecords(),
+        tombstones: await repo.listTombstones(),
+      };
+      return JSON.stringify(file);
+    },
+
+    /**
+     * Merge a .fkvault backup (this vault or another one). Items are decrypted with the backup's own
+     * password, then re-encrypted under this vault's key. Newer updatedAt wins; tombstones win over
+     * older items.
+     */
+    async importBackup(fileText: string, backupPassword: string): Promise<ImportReport> {
+      requireUnlocked();
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(fileText);
+      } catch {
+        throw new VaultCryptoError("invalid_format", "The backup file is not valid JSON.");
+      }
+      const file = validateExportFile(parsed);
+      const backupKey = await unlockWithPassword(file.header, backupPassword);
+      const localTombs = new Map((await repo.listTombstones()).map((t) => [t.id, t.deletedAt]));
+      const report: ImportReport = { added: 0, updated: 0, deleted: 0, skipped: [], warnings: [], format: "fkvault" };
+      const toWrite: EncryptedRecord[] = [];
+      const staged = new Map<string, Entry>();
+
+      for (const [index, rec] of file.items.entries()) {
+        let item: VaultItem;
+        try {
+          item = await decryptRecord<VaultItem>(backupKey, rec);
+        } catch {
+          report.skipped.push({ line: index + 1, reason: "damaged record" });
+          continue;
+        }
+        const local = entries.get(item.id);
+        const tomb = localTombs.get(item.id);
+        if (tomb && tomb >= item.updatedAt) continue;
+        if (local && local.item.updatedAt >= item.updatedAt) continue;
+        const rev = (local?.rev ?? 0) + 1;
+        toWrite.push(await writeEntry(item, rev));
+        staged.set(item.id, { item, rev });
+        if (local) report.updated += 1;
+        else report.added += 1;
+      }
+      const tombsToApply: Tombstone[] = [];
+      for (const t of file.tombstones) {
+        const local = entries.get(t.id);
+        if (local && t.deletedAt > local.item.updatedAt && !staged.has(t.id)) {
+          tombsToApply.push(t);
+          report.deleted += 1;
+        }
+      }
+      await repo.putMany(toWrite, tombsToApply);
+      for (const [id, e] of staged) entries.set(id, e);
+      for (const t of tombsToApply) entries.delete(t.id);
+      return report;
+    },
+
+    async importCsv(text: string): Promise<ImportReport> {
+      requireUnlocked();
+      const parsed = importPasswordCsv(text);
+      const ts = now().toISOString();
+      const records: EncryptedRecord[] = [];
+      const staged: Entry[] = [];
+      const skipped = [...parsed.skipped];
+      // Importing the same browser export twice (or Chrome then Edge) must not double every login.
+      const seen = new Set<string>();
+      for (const e of entries.values()) if (e.item.kind === "login") seen.add(loginDupKey(e.item));
+      for (const [i, draft] of parsed.drafts.entries()) {
+        try {
+          const item = normalizeDraft({ ...draft, id: undefined }, newId(), ts);
+          if (item.kind === "login") {
+            const key = loginDupKey(item);
+            if (seen.has(key)) {
+              skipped.push({ line: i + 2, reason: "duplicate" });
+              continue;
+            }
+            seen.add(key);
+          }
+          records.push(await writeEntry(item, 1));
+          staged.push({ item, rev: 1 });
+        } catch (err) {
+          skipped.push({ line: i + 2, reason: err instanceof Error ? err.message : "invalid row" });
+        }
+      }
+      await repo.putMany(records, []);
+      for (const e of staged) entries.set(e.item.id, e);
+      return { added: staged.length, updated: 0, deleted: 0, skipped, warnings: parsed.warnings, format: parsed.format };
+    },
+
+    /**
+     * Plaintext export, re-authenticated. CSV uses the Chrome layout (re-importable almost anywhere);
+     * "env" emits API keys as KEY="value" lines.
+     */
+    async exportPlain(password: string, format: "csv" | "env"): Promise<string> {
+      const { header: h } = requireUnlocked();
+      if (!(await verifyMasterPassword(h, password))) {
+        throw new VaultStateError("wrong_password", "Master password is incorrect.");
+      }
+      const items = [...entries.values()].map((e) => e.item);
+      if (format === "csv") {
+        const lines = ["name,url,username,password,note"];
+        for (const it of items) {
+          if (it.kind !== "login") continue;
+          lines.push([it.title, it.urls[0] ?? "", it.username, it.password, it.notes ?? ""].map(csvCell).join(","));
+        }
+        return lines.join("\n") + "\n";
+      }
+      const used = new Set<string>();
+      const lines = ["# Exported from FormaKnot Vault — contains live secrets. Do not commit."];
+      for (const it of items) {
+        if (it.kind !== "apiKey") continue;
+        let name = sanitizeEnvVarName(it.envVarName || it.title);
+        for (let n = 2; used.has(name); n += 1) name = `${sanitizeEnvVarName(it.envVarName || it.title)}_${n}`;
+        used.add(name);
+        lines.push(`${name}=${envValue(it.secret)}`);
+      }
+      return lines.join("\n") + "\n";
+    },
+
+    async destroy(password: string): Promise<void> {
+      const { header: h } = requireUnlocked();
+      if (!(await verifyMasterPassword(h, password))) {
+        throw new VaultStateError("wrong_password", "Master password is incorrect.");
+      }
+      await repo.destroy();
+      header = null;
+      vk = null;
+      entries = new Map();
+    },
+  };
+}
+
+export type VaultService = ReturnType<typeof createVaultService>;
