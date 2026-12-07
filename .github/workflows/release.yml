@@ -110,6 +110,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
+          cache-dependency-path: |
+            apps/mobile/android/**/*.gradle*
+            apps/mobile/android/gradle/wrapper/gradle-wrapper.properties
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
@@ -138,7 +142,13 @@ jobs:
             export FORMAKNOT_KEYSTORE_PATH="$(realpath ../keystore/formaknot-release.jks)"
           fi
           chmod +x gradlew
-          ./gradlew assembleRelease bundleRelease --no-daemon
+          # Maven Central sometimes answers 429 (rate limit) to shared runner IPs; retry before failing.
+          for attempt in 1 2 3; do
+            ./gradlew assembleRelease bundleRelease --no-daemon && break
+            if [ "$attempt" -eq 3 ]; then echo "Gradle failed after 3 attempts" >&2; exit 1; fi
+            echo "Gradle attempt $attempt failed; retrying in 60s (likely a transient repository rate limit)"
+            sleep 60
+          done
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v4

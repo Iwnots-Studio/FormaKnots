@@ -15,6 +15,9 @@ Release notes: [`releases/v0.3.0.md`](./releases/v0.3.0.md). Docs: [`sync/`](./s
 ### Fixed
 - Vault: enrolling/revoking quick unlock no longer bumps `header.updatedAt` (it is the sync timestamp of the shared header).
 
+### CI
+- Android release build: Maven Central mirror (Google CDN) added ahead of `mavenCentral()`, Gradle cache enabled, and `gradlew` retried up to 3 times. The first `v0.3.0` rebuild failed in `build-android` with HTTP 429 from `repo.maven.apache.org` (rate limit on shared runner IPs), not a code error. Mirror not testable outside GitHub runners.
+
 ### Known limits
 - Sync is not yet verified on real Windows/Android devices (camera permission in WebView2/Capacitor, real Wi-Fi, large history items); see [`sync/CHECKLIST_UJI_PERANGKAT.md`](./sync/CHECKLIST_UJI_PERANGKAT.md). Needs a Wi-Fi network that lets devices reach each other (no TURN fallback). Reminders and history are not encrypted at rest.
 
