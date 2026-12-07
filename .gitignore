@@ -38,6 +38,7 @@ apps/mobile/keystore/
 *.keystore
 keystore.properties
 releases/
+!docs/releases/
 
 # Environment & Secrets
 .env
