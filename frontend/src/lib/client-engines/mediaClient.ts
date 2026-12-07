@@ -58,7 +58,7 @@ async function fetchToBlobUrl(url: string, mimeType: string): Promise<string> {
     res = await fetch(url);
   } catch (err) {
     throw new Error(
-      `FFmpeg WASM network download failed: ${err instanceof Error ? err.message : "offline"}`
+      `FFmpeg WASM engine could not be loaded: ${err instanceof Error ? err.message : "unknown error"}`
     );
   }
   if (!res.ok) {
@@ -77,7 +77,13 @@ async function getBrowserFfmpeg(onProgress?: (pct: number) => void): Promise<Umd
 
   if (!cachedFfmpeg) {
     const ffmpeg = new Ctor();
-    const baseURL = "https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd";
+    // Self-hosted core (copied by scripts/sync-vendor-assets.mjs) — no CDN, works offline.
+    // Hosted web deploys whose static-file limit is below the 32 MB wasm (e.g. Cloudflare Workers
+    // assets, 25 MiB/file) may point NEXT_PUBLIC_FFMPEG_CORE_URL at their own object storage.
+    const baseURL = (
+      process.env.NEXT_PUBLIC_FFMPEG_CORE_URL?.trim() ||
+      new URL("/vendor/ffmpeg/core", window.location.href).href
+    ).replace(/\/$/, "");
     await ffmpeg.load({
       coreURL: await fetchToBlobUrl(`${baseURL}/ffmpeg-core.js`, "text/javascript"),
       wasmURL: await fetchToBlobUrl(`${baseURL}/ffmpeg-core.wasm`, "application/wasm"),

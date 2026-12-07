@@ -1,12 +1,27 @@
+/**
+ * Absolute URLs to self-hosted Tesseract assets (copied by scripts/sync-vendor-assets.mjs).
+ * Must be absolute: tesseract.js runs inside a blob: worker where relative URLs do not resolve.
+ */
+function getOfflineTesseractPaths(): { workerPath: string; corePath: string; langPath: string } {
+  const base = new URL("/vendor/tesseract/", window.location.href);
+  return {
+    workerPath: new URL("worker.min.js", base).href,
+    corePath: new URL("core", base).href,
+    langPath: new URL("lang", base).href,
+  };
+}
+
 export async function runOcrInBrowser(
   file: File,
   language: "eng" | "ind" | "eng+ind",
   onProgress?: (pct: number) => void
 ): Promise<string> {
   const Tesseract = await import("tesseract.js");
+  const offlineAssets = getOfflineTesseractPaths();
   const isPdf = file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf";
   if (!isPdf) {
     const result = await Tesseract.recognize(file, language, {
+      ...offlineAssets,
       logger: (msg) => {
         if (msg.status === "recognizing text" && typeof msg.progress === "number" && onProgress) {
           onProgress(Math.round(msg.progress * 100));
@@ -35,6 +50,7 @@ export async function runOcrInBrowser(
       canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Page raster failed"))), "image/png");
     });
     const res = await Tesseract.recognize(pageBlob, language, {
+      ...offlineAssets,
       logger: (msg) => {
         if (msg.status === "recognizing text" && typeof msg.progress === "number" && onProgress) {
           const overall = ((p - 1 + msg.progress) / maxPages) * 100;
