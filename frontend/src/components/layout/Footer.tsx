@@ -80,6 +80,11 @@ export function Footer() {
                   {t.navPrivacy}
                 </Link>
               </li>
+              <li>
+                <Link href="/updates" className="hover:text-blue-600 dark:hover:text-blue-400">
+                  {t.navUpdates}
+                </Link>
+              </li>
             </ul>
           </div>
         </div>

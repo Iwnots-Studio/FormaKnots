@@ -209,6 +209,76 @@ async fn save_exported_file(
     Ok(true)
 }
 
+/// Only FormaKnot's own GitHub releases may be opened (ADR-006 D6). Validated again here because the
+/// frontend check is not a security boundary.
+const RELEASES_ROOT: &str = "https://github.com/Iwnots-Studio/FormaKnots/releases";
+
+fn is_allowed_release_url(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix(RELEASES_ROOT) else {
+        return false;
+    };
+    // Exactly the releases page, or a path below it. No query, fragment, userinfo, whitespace or traversal.
+    let path_ok = rest.is_empty() || rest.starts_with('/');
+    let clean = !rest.chars().any(|c| c.is_whitespace() || c.is_control() || matches!(c, '?' | '#' | '\\' | '@'));
+    let no_dots = !rest.split('/').any(|seg| seg == ".." || seg == ".");
+    path_ok && clean && no_dots
+}
+
+#[tauri::command]
+fn open_release_url(url: String) -> Result<(), String> {
+    if !is_allowed_release_url(&url) {
+        return Err("URL is not an allowed FormaKnot release link.".to_string());
+    }
+    // Arguments are passed as separate process args (never through a shell).
+    #[cfg(target_os = "windows")]
+    let status = Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", url.as_str()])
+        .status();
+    #[cfg(target_os = "macos")]
+    let status = Command::new("open").arg(url.as_str()).status();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let status = Command::new("xdg-open").arg(url.as_str()).status();
+
+    match status {
+        Ok(s) if s.success() => Ok(()),
+        Ok(s) => Err(format!("Browser launcher exited with {s}")),
+        Err(e) => Err(format!("Could not start browser launcher: {e}")),
+    }
+}
+
+#[cfg(test)]
+mod release_url_tests {
+    use super::is_allowed_release_url;
+
+    #[test]
+    fn accepts_release_pages_and_downloads() {
+        assert!(is_allowed_release_url("https://github.com/Iwnots-Studio/FormaKnots/releases"));
+        assert!(is_allowed_release_url("https://github.com/Iwnots-Studio/FormaKnots/releases/tag/v0.3.0"));
+        assert!(is_allowed_release_url(
+            "https://github.com/Iwnots-Studio/FormaKnots/releases/download/v0.3.0/app-release.apk"
+        ));
+    }
+
+    #[test]
+    fn rejects_everything_else() {
+        for bad in [
+            "http://github.com/Iwnots-Studio/FormaKnots/releases",
+            "https://github.com/Iwnots-Studio/FormaKnots/releases-evil",
+            "https://github.com/Iwnots-Studio/FormaKnots/releases/../../evil/x",
+            "https://github.com/Iwnots-Studio/FormaKnots/releases?x=1",
+            "https://github.com/Iwnots-Studio/FormaKnots/releases#frag",
+            "https://github.com/Iwnots-Studio/FormaKnots/releases/a b",
+            "https://github.com/Iwnots-Studio/FormaKnotsX/releases",
+            "https://github.com.evil.com/Iwnots-Studio/FormaKnots/releases",
+            "https://github.com@evil.com/Iwnots-Studio/FormaKnots/releases",
+            "file:///etc/passwd",
+            "",
+        ] {
+            assert!(!is_allowed_release_url(bad), "should reject {bad}");
+        }
+    }
+}
+
 fn shutdown_sidecar(app: &tauri::AppHandle) {
     let state = app.state::<SidecarState>();
     let mut guard = state.child.lock().unwrap_or_else(|e| e.into_inner());
@@ -265,7 +335,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_worker_endpoint,
             take_launch_files,
-            save_exported_file
+            save_exported_file,
+            open_release_url
         ])
         .build(tauri::generate_context!())
         .expect("error building FormaKnot Desktop application");

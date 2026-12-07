@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added
+- **In-app update check (`/updates`)**: one read-only `GET` to the GitHub Releases API (`releases/latest`) **only when the user presses "Check for updates"**; no automatic or background check, no cookies/identifiers/installed version sent. Shows installed vs latest version, plain-text release notes, the installer matching the OS (`*_x64-setup.exe`, `.dmg`, `.AppImage`/`.deb`, signed `app-release.apk`) and a `SHA256SUMS.txt` link, opened in the system browser. Not an auto-installer (ADR-006). Web builds only explain that hosting updates them; iOS is unsupported. Docs: [`updates/`](./updates/README.md).
+  - Platform: new Tauri command `open_release_url` and Android `FormaKnotAndroid.openExternalUrl`, both restricted to `https://github.com/Iwnots-Studio/FormaKnots/releases[/…]` (validated again in TypeScript); Tauri CSP `connect-src` gains exactly one host, `https://api.github.com`.
+  - Version source: `NEXT_PUBLIC_APP_VERSION` is injected from `frontend/package.json` by `next.config.ts`.
+  - `/privacy` documents the connection; footer link and command palette entry added.
+- **Update-compatibility guards (tests)**: all manifests share one version; Android `versionCode` ≥ 3; `id.iwnots.formaknot` identity unchanged; Tauri CSP allows only `api.github.com` externally; golden schema-v1 IndexedDB fixtures (history, reminders, vault, sync) must still open; vault/sync/reminders must not import the update feature; only `githubReleases.ts` may call `fetch`.
+- Tests: 50 new Vitest cases (225 total) + `e2e/updates.spec.ts` (6, GitHub mocked, asserts zero requests before the button) + Rust unit tests for the URL allow-list.
+
+### Notes
+- v0.3.0 has no update checker; users on v0.3.0 install the next release once manually.
+- Verified signing continuity: APKs of v0.2.9, v0.2.10 and v0.3.0 carry the same certificate (SHA-256 `52:FA:0F:A7:…:EE:05:13`), so in-place Android updates work as long as the keystore secrets stay unchanged.
+- Not verified: Rust (`cargo build`) and Java compilation of the new native code (CI will), real-device behaviour, Tauri CSP in a real WebView.
+
 ## [0.3.0] - 2026-12-07
 
 Release notes: [`releases/v0.3.0.md`](./releases/v0.3.0.md). Docs: [`sync/`](./sync/README.md). All package versions aligned at 0.3.0 (web, desktop, mobile, backend); Android `versionCode` 3; service-worker cache `formaknot-shell-v3`.

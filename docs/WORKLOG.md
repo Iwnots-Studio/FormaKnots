@@ -282,3 +282,12 @@ This file maintains a transparent, chronological record of all research, plannin
 ## 2026-12-07 — v0.3.0 rebuild: Android job failed with Maven 429
 - Run for `v0.3.0` @ `c7ddd3c`: desktop jobs succeeded, `build-android` failed resolving the Gradle `classpath` (every artifact `HTTP 429 Too Many Requests` from `repo.maven.apache.org`), so `publish-release` was skipped. Same dependencies built fine for `v0.2.10` earlier the same day, so this is a transient rate limit on shared runner IPs, not a code regression.
 - Hardening: Google CDN mirror of Maven Central ahead of `mavenCentral()` in `apps/mobile/android/build.gradle`; `cache: gradle` in `setup-java`; `gradlew` retried up to 3 times (60 s apart). **Not verified**: sandbox cannot reach the mirror; effect only visible in the next CI run.
+
+## 2026-12-07 — Update compatibility + in-app update check (ADR-006)
+- **Investigated first**: repo is public; APKs v0.2.9/v0.2.10/v0.3.0 share one signing certificate (`keytool -printcert`), `versionCode` 1→2→3; all IndexedDB schemas still at v1; vault format and sync protocol already refuse newer/different versions; Tauri CSP closed to external hosts; v0.3.0 has no checker.
+- **Design**: [`updates/ARCHITECTURE_UPDATES.md`](./updates/ARCHITECTURE_UPDATES.md). Decisions: manual check only (network only on request), check + hand-off to browser (no in-app installer, no Tauri updater, no in-app APK install), one CSP host, double-validated URL allow-list, single version source.
+- **Built**: `lib/updates/*`, `lib/platform/{openExternal,nativeOs}.ts`, `components/updates/UpdateApp.tsx`, `/updates` route, privacy note, footer + palette entries; Rust `open_release_url`; Java `openExternalUrl`; CSP `https://api.github.com`.
+- **Bugs caught while building**: already-aborted signal hung until timeout (now rejects immediately); `react-hooks/set-state-in-effect` lint error (switched to `useSyncExternalStore`); e2e alert locator clashed with Next's route announcer.
+- **Verified**: Vitest 225/225, tsc + eslint clean, production build OK (`/updates` prerendered), Playwright `e2e/updates.spec.ts` 6/6 (GitHub mocked), Rust URL tests 2/2 (extracted), mutation checks (each guard fails when its rule is broken), screenshots reviewed (desktop light, 375 px dark).
+- **Not verified**: full Rust/Java compile, real devices, CSP inside a real Tauri WebView, behaviour against real GitHub from a packaged app. Playwright needed a temporary config pointing at the preinstalled Chromium (not committed).
+

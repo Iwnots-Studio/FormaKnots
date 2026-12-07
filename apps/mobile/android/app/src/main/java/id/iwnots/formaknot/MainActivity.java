@@ -321,7 +321,52 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private static final String RELEASES_PATH_ROOT = "/Iwnots-Studio/FormaKnots/releases";
+
+    static boolean isAllowedReleaseUrl(String url) {
+        if (url == null || url.length() > 2048) return false;
+        for (int i = 0; i < url.length(); i++) {
+            char ch = url.charAt(i);
+            if (ch <= 0x20 || ch == 0x7f || ch == '\\') return false;
+        }
+        Uri uri;
+        try {
+            uri = Uri.parse(url);
+        } catch (Exception e) {
+            return false;
+        }
+        if (!"https".equals(uri.getScheme())) return false;
+        if (!"github.com".equals(uri.getHost())) return false;
+        if (uri.getPort() != -1 || uri.getUserInfo() != null) return false;
+        if (uri.getQuery() != null || uri.getFragment() != null) return false;
+        String path = uri.getPath();
+        if (path == null) return false;
+        if (!(path.equals(RELEASES_PATH_ROOT) || path.startsWith(RELEASES_PATH_ROOT + "/"))) return false;
+        for (String seg : path.split("/")) {
+            if (seg.equals("..") || seg.equals(".")) return false;
+        }
+        return true;
+    }
+
     private class SharedFilesBridge {
+        /**
+         * Opens a FormaKnot release page or asset in the system browser (ADR-006 D6).
+         * Validated here as well as in TypeScript: only https://github.com/Iwnots-Studio/FormaKnots/releases[/...].
+         */
+        @JavascriptInterface
+        public boolean openExternalUrl(String url) {
+            if (!isAllowedReleaseUrl(url)) return false;
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(intent);
+                return true;
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
+
         @JavascriptInterface
         public String consumeSharedFilesJson() {
             synchronized (pendingSharedFiles) {
