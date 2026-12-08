@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
+Release notes: [`releases/v0.4.0.md`](./releases/v0.4.0.md). All package versions aligned at 0.4.0 (web, desktop, mobile, backend); Android `versionCode` 5; service-worker cache `formaknot-shell-v4`.
+
 ### Added
 - **Redesign**: a warm "paper desk" look with light and dark themes and Plus Jakarta Sans. The home page now asks "What do you want to do?" with plain-language intents. New hubs at `/print`, `/make` and `/scan`, and a bottom tab bar on phones. The tool workspace has three panes, Add, Adjust and Save steps, and a Simple/Advanced inspector.
 - **Print Studio** (from the earlier redesign branch, merged onto main):
@@ -31,9 +35,9 @@
 - Planner reported a false "overflow" when it rotated cells to fit more on a sheet (for example 4R prints on A4).
 - Text drawn with the standard fonts no longer turns line breaks into "?".
 
-## [0.3.1] - not yet released
+## [0.3.1] - 2026-12-07
 
-Release notes (draft): [`releases/v0.3.1.md`](./releases/v0.3.1.md). Docs: [`updates/`](./updates/README.md). All package versions aligned at 0.3.1 (web, desktop, mobile, backend); Android `versionCode` 4.
+Release notes: [`releases/v0.3.1.md`](./releases/v0.3.1.md). Docs: [`updates/`](./updates/README.md). All package versions aligned at 0.3.1 (web, desktop, mobile, backend); Android `versionCode` 4.
 
 ### Added
 - **Confirm-and-install updates at launch (ADR-007, supersedes ADR-006 decisions D2/D3)**: when the native app (Tauri desktop, Android) starts and GitHub `releases/latest` is strictly newer than the installed version, a confirmation dialog appears; accepting downloads, verifies and installs it. Web never checks; iOS unsupported.

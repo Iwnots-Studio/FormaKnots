@@ -1,4 +1,4 @@
-const CACHE_NAME = "formaknot-shell-v3";
+const CACHE_NAME = "formaknot-shell-v4";
 const PRECACHE_URLS = ["/", "/studio", "/pipeline", "/history", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
