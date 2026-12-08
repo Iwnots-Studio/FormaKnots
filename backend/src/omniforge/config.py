@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "FormaKnot API by IWNOTS"
-    version: str = "0.3.1"
+    version: str = "0.4.0"
     api_v1_prefix: str = "/api/v1"
     max_upload_mb: int = Field(default=500, ge=1, le=2048)
     temp_ttl_seconds: int = Field(default=900, ge=60, le=86400)

@@ -343,3 +343,20 @@ This file maintains a transparent, chronological record of all research, plannin
   - Browser runs on generated photos: a tilted page on a wooden table with a shadow, ID card front and back with a note, a signature under a gradient shadow, and a 7200 px chat capture. The outputs were rendered and checked by eye.
 - **A3+ 32×48 cm** added on request (separate commit).
 - **Not verified (scan)**: real phone photos with cluttered backgrounds. Detection there falls back to the whole frame, and the result says how many pages were found. The warp runs on the main thread, not in a Web Worker. Manual corner dragging and OCR in the scan flow are not built.
+
+## 2026-12-08 — Release v0.4.0
+- **Request**: after PR Iwnots-Studio/FormaKnots#3 was merged, bump the version, write the release notes and push the `v0.4.0` tag.
+- **Versions aligned to 0.4.0**:
+  - Frontend, desktop and mobile: `package.json` and lockfiles.
+  - Tauri: `tauri.conf.json`, `Cargo.toml` and `Cargo.lock`.
+  - Backend: `pyproject.toml`, `config.py` and `__init__.py`.
+  - Android: `versionName 0.4.0`, `versionCode 5`.
+  - Defaults in `build-release.ps1` and the release workflow.
+  - Service-worker cache bumped to `formaknot-shell-v4`, because the redesign changed the app shell.
+- **Docs**:
+  - New `releases/v0.4.0.md` (Indonesian with an English summary).
+  - CHANGELOG `[0.4.0]`. The `[0.3.1]` entry, which still said "not yet released", now has its release date, 2026-12-07.
+- **Verified**:
+  - Vitest 356/356.
+  - Backend pytest 34 passed. The same 4 environment-limited failures remain: ffmpeg, LibreOffice and tesseract.
+- **Not verified**: the CI release build itself; real devices and printers.
