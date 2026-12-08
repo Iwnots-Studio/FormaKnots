@@ -360,3 +360,20 @@ This file maintains a transparent, chronological record of all research, plannin
   - Vitest 356/356.
   - Backend pytest 34 passed. The same 4 environment-limited failures remain: ffmpeg, LibreOffice and tesseract.
 - **Not verified**: the CI release build itself; real devices and printers.
+
+## 2026-12-08 — CI: actions on Node 24
+- **Why**: the v0.4.0 release run passed with 6 warnings. Seven actions were still targeting Node 20 and being forced onto Node 24, and setup-java v4 is deprecated.
+- **Change**: in `release.yml`:
+  - checkout v4 → v7
+  - setup-node v4 → v7
+  - setup-java v4 → v6
+  - setup-python v5 → v7
+  - upload-artifact v4 → v7
+  - download-artifact v4 → v8
+  - setup-android v3 → v4
+- **How it was checked**:
+  - Each new major's `action.yml` declares `runs.using: node24`.
+  - Inputs were diffed against the old majors. The new defaults keep the old behaviour, and download-artifact still puts each artifact in `dist/<name>/`, which `make-updater-manifest.mjs` relies on.
+  - setup-node v5+ caches npm automatically only when `package.json` has `packageManager`, and ours has none. Even so, `package-manager-cache: false` is set explicitly, as its README recommends for jobs that hold secrets.
+  - YAML parses and actionlint reports no problems.
+- **Not verified**: a real run. That happens with the next tag, or with a manual dispatch, which would re-upload the v0.4.0 assets.

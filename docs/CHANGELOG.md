@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- Release workflow moved to actions that run on Node 24: checkout v7, setup-node v7, setup-java v6, setup-python v7, upload-artifact v7, download-artifact v8 and setup-android v4. This clears the Node 20 and setup-java v4 deprecation warnings from the v0.4.0 build. npm caching stays off in the release jobs, which hold signing secrets.
+
 ## [0.4.0] - 2026-12-08
 
 Release notes: [`releases/v0.4.0.md`](./releases/v0.4.0.md). All package versions aligned at 0.4.0 (web, desktop, mobile, backend); Android `versionCode` 5; service-worker cache `formaknot-shell-v4`.
