@@ -169,9 +169,9 @@ describe("Aspect-Fitted Preview Box Sizing", () => {
 });
 
 describe("Grouped Dashboard Registry & Expanded Pipeline Catalog", () => {
-  it("groups all 40 registry tools into 7 non-empty ordered categories plus 8 popular tools", () => {
-    expect(CATEGORY_ORDER).toHaveLength(7);
-    expect(TOOLS_REGISTRY).toHaveLength(40);
+  it("groups all 75 registry tools into 9 non-empty ordered categories plus 8 popular tools", () => {
+    expect(CATEGORY_ORDER).toHaveLength(9);
+    expect(TOOLS_REGISTRY).toHaveLength(75);
     for (const cat of CATEGORY_ORDER) {
       expect(TOOLS_REGISTRY.filter((t) => t.category === cat).length).toBeGreaterThanOrEqual(4);
     }
@@ -188,8 +188,8 @@ describe("Grouped Dashboard Registry & Expanded Pipeline Catalog", () => {
     expect(browserOnlyPopular.every((t) => t.executionMode !== "server")).toBe(true);
   });
 
-  it("exposes all 23 modular operations and 5 recipes in Pipeline Builder", () => {
-    expect(PIPELINE_STEP_CATALOG).toHaveLength(23);
+  it("exposes all 24 modular operations and 5 recipes in Pipeline Builder", () => {
+    expect(PIPELINE_STEP_CATALOG).toHaveLength(24);
     expect(PIPELINE_RECIPES.length).toBeGreaterThanOrEqual(5);
   });
 
@@ -434,11 +434,11 @@ describe("Grouped Dashboard Registry & Expanded Pipeline Catalog", () => {
     }
   });
 
-  it("exposes 32 browser/hybrid tools on mobile and leaves only 8 server-exclusive tools", () => {
+  it("exposes 65 browser/hybrid tools on mobile and leaves only 10 server-exclusive tools", () => {
     const onDeviceTools = TOOLS_REGISTRY.filter((t) => t.executionMode !== "server");
     const serverOnlyTools = TOOLS_REGISTRY.filter((t) => t.executionMode === "server");
-    expect(onDeviceTools.length).toBe(32);
-    expect(serverOnlyTools.length).toBe(8);
+    expect(onDeviceTools.length).toBe(65);
+    expect(serverOnlyTools.length).toBe(10);
     expect(serverOnlyTools.map((t) => t.slug)).toEqual([
       "word-to-pdf",
       "excel-to-pdf",
@@ -448,6 +448,8 @@ describe("Grouped Dashboard Registry & Expanded Pipeline Catalog", () => {
       "pdf-to-ppt",
       "protect-pdf",
       "unlock-pdf",
+      "redact-search-pdf",
+      "fix-hairlines-pdf",
     ]);
   });
 

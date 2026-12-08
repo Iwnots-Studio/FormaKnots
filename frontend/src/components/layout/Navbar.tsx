@@ -2,120 +2,150 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   FileStack,
+  GitCompareArrows,
   History,
+  Home,
   KeyRound,
   Layers,
+  LayoutGrid,
   Menu,
-  RefreshCw,
   Moon,
+  Printer,
+  RefreshCw,
+  ScanText,
   Search,
-  Shield,
+  Shapes,
   ShieldCheck,
   Sun,
   Workflow,
   X,
+  Download,
 } from "lucide-react";
 import { useAppPrefs } from "@/lib/i18n/I18nProvider";
+import { Kbd } from "@/components/ui/Button";
+import { OutputFolderChip } from "@/components/layout/OutputFolderChip";
 import { ReminderBell } from "@/components/reminders/ReminderBell";
+import { NavMenu, type NavMenuGroup } from "@/components/layout/NavMenu";
+
+const ic = "h-4 w-4";
 
 export function Navbar() {
   const pathname = usePathname();
-  const { locale, setLocale, t, theme, toggleTheme, strictBrowserOnly, setStrictBrowserOnly } =
+  const { locale, setLocale, t, theme, toggleTheme, strictBrowserOnly, setStrictBrowserOnly, workerAvailable } =
     useAppPrefs();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const id = locale === "id";
 
-  const navLinks = [
-    { href: "/", label: t.navTools, icon: Layers },
-    { href: "/studio", label: t.navStudio, icon: FileStack },
-    { href: "/pipeline", label: t.navPipeline, icon: Workflow },
-    { href: "/history", label: t.navHistory, icon: History },
-    { href: "/vault", label: t.navVault, icon: KeyRound },
-    { href: "/sync", label: t.navSync, icon: RefreshCw },
-    { href: "/compare/formaknot-vs-smallpdf", label: t.navCompare, icon: Shield },
+  // The mobile tab bar's "More" opens this sheet.
+  useEffect(() => {
+    const open = () => setMobileOpen(true);
+    window.addEventListener("formaknot:open-mobile-menu", open);
+    return () => window.removeEventListener("formaknot:open-mobile-menu", open);
+  }, []);
+
+  const primary = [
+    { href: "/", label: t.navTools, icon: <Layers className={ic} aria-hidden="true" /> },
+    { href: "/print", label: id ? "Cetak" : "Print", icon: <Printer className={ic} aria-hidden="true" /> },
+    { href: "/make", label: id ? "Buat" : "Make", icon: <Shapes className={ic} aria-hidden="true" /> },
+    { href: "/scan", label: id ? "Pindai" : "Scan", icon: <ScanText className={ic} aria-hidden="true" /> },
+    { href: "/studio", label: t.navStudio, icon: <FileStack className={ic} aria-hidden="true" /> },
   ];
+  const more: NavMenuGroup[] = [
+    {
+      label: id ? "Pribadi" : "Personal",
+      items: [
+        { href: "/vault", label: t.navVault, icon: <KeyRound className={ic} />, hint: id ? "Kata sandi & catatan terenkripsi" : "Encrypted passwords & notes" },
+        { href: "/sync", label: t.navSync, icon: <RefreshCw className={ic} />, hint: id ? "Sinkron antar perangkat lewat Wi-Fi" : "Sync your devices over Wi-Fi" },
+      ],
+    },
+    {
+      label: id ? "Alur kerja" : "Workflow",
+      items: [
+        { href: "/pipeline", label: t.navPipeline, icon: <Workflow className={ic} />, hint: id ? "Rangkai beberapa langkah sekaligus" : "Chain several steps in one run" },
+        { href: "/history", label: t.navHistory, icon: <History className={ic} />, hint: id ? "Hasil terakhir di perangkat ini" : "Recent results on this device" },
+        { href: "/updates", label: t.navUpdates, icon: <Download className={ic} /> },
+        { href: "/compare/formaknot-vs-smallpdf", label: t.navCompare, icon: <GitCompareArrows className={ic} /> },
+      ],
+    },
+  ];
+  const moreHrefs = more.flatMap((g) => g.items.map((i) => i.href));
+  const isActive = (href: string) => (href === "/" ? pathname === "/" || pathname.startsWith("/tools") : pathname.startsWith(href));
+  const modeTone = strictBrowserOnly ? "text-ok" : workerAvailable ? "text-accent" : "text-warn";
+  const openPalette = () => window.dispatchEvent(new Event("formaknot:open-command-palette"));
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">
-      <nav
-        aria-label="Primary Navigation"
-        className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8"
-      >
-        <Link
-          href="/"
-          aria-label="FormaKnot"
-          className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-        >
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white">
-            <Layers className="h-5 w-5" aria-hidden="true" />
+    <header className="sticky top-0 z-30 border-b border-line bg-canvas/92 backdrop-blur-md">
+      <nav aria-label="Primary Navigation" className="flex h-14 items-center gap-2 px-3 sm:px-5">
+        <Link href="/" aria-label="FormaKnot" className="flex h-10 shrink-0 cursor-pointer items-center gap-2.5 rounded-lg pr-2">
+          <span className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-fg text-canvas">
+            <Layers className="h-4 w-4" aria-hidden="true" />
           </span>
           <span className="hidden flex-col leading-none min-[380px]:flex">
-            <span className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50">
-              Forma<span className="text-blue-600 dark:text-blue-400">Knot</span>
-            </span>
-            <span className="text-[10px] font-semibold tracking-wider text-slate-500 dark:text-slate-400">
-              by IWNOTS
-            </span>
+            <span className="text-[15px] font-bold tracking-[-0.01em] text-fg">FormaKnot</span>
+            <span className="mt-0.5 text-[10.5px] font-medium text-fg-subtle">by IWNOTS</span>
           </span>
         </Link>
 
-        {/* Desktop Nav */}
-        <div className="hidden items-center gap-0.5 xl:flex">
-          {navLinks.map((item) => {
-            const active = pathname === item.href;
-            const Icon = item.icon;
+        <div className="ml-3 hidden items-center gap-0.5 lg:flex">
+          {primary.map((item) => {
+            const active = isActive(item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
-                  active
-                    ? "bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-50"
+                aria-current={active ? "page" : undefined}
+                className={`inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[14px] font-medium transition-colors ${
+                  active ? "bg-surface-3 text-fg" : "text-fg-muted hover:bg-surface-2 hover:text-fg"
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {item.icon}
                 {item.label}
               </Link>
             );
           })}
+          <NavMenu label={id ? "Lainnya" : "More"} groups={more} active={moreHrefs.some((h) => pathname.startsWith(h))} />
         </div>
 
-        {/* Right Utility Controls */}
-        <div className="flex items-center gap-1 sm:gap-2">
-          <ReminderBell />
+        <div className="ml-auto flex min-w-0 items-center gap-1.5">
           <button
             type="button"
-            onClick={() => window.dispatchEvent(new Event("formaknot:open-command-palette"))}
+            onClick={openPalette}
             aria-label="Open quick command palette (Ctrl+K)"
-            className="hidden min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-600 sm:inline-flex hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+            className="hidden h-9 cursor-pointer items-center gap-2 rounded-lg border border-line bg-surface px-2.5 text-[13px] text-fg-subtle transition-colors hover:border-line-strong hover:text-fg-muted sm:inline-flex xl:w-60"
           >
-            <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="hidden md:inline font-mono text-[11px]">Ctrl+K</span>
+            <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="hidden flex-1 text-left xl:inline">{id ? "Cari alat…" : "Search tools…"}</span>
+            <span className="hidden xl:inline-flex">
+              <Kbd>Ctrl K</Kbd>
+            </span>
           </button>
+
+          <span className="hidden 2xl:inline-flex">
+            <OutputFolderChip />
+          </span>
 
           <button
             type="button"
             onClick={() => setStrictBrowserOnly(!strictBrowserOnly)}
             aria-pressed={strictBrowserOnly}
             title={strictBrowserOnly ? t.privacyStrictOn : t.privacyStrictOff}
-            className={`hidden min-h-[44px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold sm:inline-flex focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
-              strictBrowserOnly
-                ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300"
-                : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-            }`}
+            aria-label={strictBrowserOnly ? t.privacyStrictOn : t.privacyStrictOff}
+            className="hidden h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-line bg-surface px-2.5 text-[13px] text-fg-muted transition-colors hover:border-line-strong hover:text-fg md:inline-flex"
           >
-            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{strictBrowserOnly ? t.privacyStrictOn : t.privacyStrictOff}</span>
+            <ShieldCheck className={`h-4 w-4 shrink-0 ${modeTone}`} aria-hidden="true" />
+            <span className="hidden xl:inline">{strictBrowserOnly ? t.privacyStrictOn : t.privacyStrictOff}</span>
           </button>
+
+          <ReminderBell />
 
           <button
             type="button"
             onClick={() => setLocale(locale === "id" ? "en" : "id")}
             aria-label="Switch language between Indonesian and English"
-            className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold uppercase text-slate-700 transition-colors duration-200 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+            className="inline-flex h-9 min-w-9 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface px-2 text-[12px] font-semibold uppercase text-fg-muted transition-colors hover:border-line-strong hover:text-fg"
           >
             {locale.toUpperCase()}
           </button>
@@ -124,13 +154,9 @@ export function Navbar() {
             type="button"
             onClick={toggleTheme}
             aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors duration-200 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface text-fg-muted transition-colors hover:border-line-strong hover:text-fg"
           >
-            {theme === "dark" ? (
-              <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" />
-            ) : (
-              <Moon className="h-4 w-4 text-slate-700" aria-hidden="true" />
-            )}
+            {theme === "dark" ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
           </button>
 
           <button
@@ -138,61 +164,102 @@ export function Navbar() {
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label="Toggle mobile menu"
             aria-expanded={mobileOpen}
-            className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 xl:hidden dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface text-fg-muted hover:text-fg lg:hidden"
           >
-            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
         </div>
       </nav>
 
       {mobileOpen && (
-        <div className="border-t border-slate-200 bg-white px-4 py-3 xl:hidden dark:border-slate-800 dark:bg-slate-950">
-          <div className="flex flex-col gap-1">
-            <button
-              type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                window.dispatchEvent(new Event("formaknot:open-command-palette"));
-              }}
-              className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-700 transition-colors duration-200 hover:bg-slate-100 sm:hidden dark:text-slate-200 dark:hover:bg-slate-800"
-            >
-              <Search className="h-4 w-4" aria-hidden="true" />
-              {locale === "id" ? "Pencarian cepat" : "Quick search"}
-            </button>
-            {navLinks.map((item) => {
-              const active = pathname === item.href;
-              const Icon = item.icon;
-              return (
+        <div className="max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-t border-line bg-surface px-3 pb-4 pt-2 lg:hidden">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileOpen(false);
+              openPalette();
+            }}
+            className="mb-1 flex min-h-[44px] w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 text-[15px] text-fg-muted hover:bg-surface-2"
+          >
+            <Search className="h-4 w-4" aria-hidden="true" />
+            {id ? "Pencarian cepat" : "Quick search"}
+          </button>
+          {[{ label: id ? "Utama" : "Main", items: primary }, ...more].map((group) => (
+            <div key={group.label} className="py-1">
+              <p className="px-3 pb-1 pt-2 text-[12px] font-semibold text-fg-subtle">{group.label}</p>
+              {group.items.map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}
                   onClick={() => setMobileOpen(false)}
-                  className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors duration-200 ${
-                    active
-                      ? "bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
-                      : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                  className={`flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg px-3 text-[15px] ${
+                    isActive(item.href) ? "bg-surface-3 text-fg" : "text-fg-muted hover:bg-surface-2"
                   }`}
                 >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
+                  {item.icon}
                   {item.label}
                 </Link>
-              );
-            })}
+              ))}
+            </div>
+          ))}
+          <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-line px-1 pt-3">
             <button
               type="button"
               onClick={() => setStrictBrowserOnly(!strictBrowserOnly)}
-              className={`mt-1 flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border px-3 text-xs font-semibold ${
-                strictBrowserOnly
-                  ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300"
-                  : "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-              }`}
+              className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-line px-3 text-[14px] text-fg-muted"
             >
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <ShieldCheck className={`h-4 w-4 ${modeTone}`} aria-hidden="true" />
               {strictBrowserOnly ? t.privacyStrictOn : t.privacyStrictOff}
             </button>
+            <OutputFolderChip />
           </div>
         </div>
       )}
     </header>
+  );
+}
+
+/** Bottom tab bar for phones: the five places people go most, reachable with one thumb. */
+export function MobileTabBar() {
+  const pathname = usePathname();
+  const { locale } = useAppPrefs();
+  const id = locale === "id";
+  const tabs = [
+    { href: "/", label: id ? "Beranda" : "Home", icon: Home, match: (p: string) => p === "/" },
+    { href: "/#all-tools", label: id ? "Alat" : "Tools", icon: LayoutGrid, match: (p: string) => p.startsWith("/tools") },
+    { href: "/scan", label: id ? "Pindai" : "Scan", icon: ScanText, match: (p: string) => p.startsWith("/scan") },
+    { href: "/print", label: id ? "Cetak" : "Print", icon: Printer, match: (p: string) => p.startsWith("/print") },
+  ];
+  return (
+    <nav
+      aria-label={id ? "Navigasi bawah" : "Bottom navigation"}
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+    >
+      <div className="grid grid-cols-5">
+        {tabs.map((tab) => {
+          const Icon = tab.icon;
+          const active = tab.match(pathname);
+          return (
+            <Link
+              key={tab.href}
+              href={tab.href}
+              aria-current={active ? "page" : undefined}
+              className={`flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${active ? "text-accent" : "text-fg-muted"}`}
+            >
+              <Icon className="h-5 w-5" aria-hidden="true" />
+              {tab.label}
+            </Link>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new Event("formaknot:open-mobile-menu"))}
+          className="flex h-14 cursor-pointer flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-fg-muted"
+        >
+          <Menu className="h-5 w-5" aria-hidden="true" />
+          {id ? "Lainnya" : "More"}
+        </button>
+      </div>
+    </nav>
   );
 }

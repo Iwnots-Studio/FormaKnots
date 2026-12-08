@@ -168,6 +168,44 @@ export function PipelineStepParamsEditor({
     );
   }
 
+  if (op === "print_impose") {
+    const field = "rounded border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900";
+    return (
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <select value={String(p.task || "booklet")} onChange={(e) => onUpdateParam(step.id, "task", e.target.value)} className={field} aria-label="Print task">
+          <option value="booklet">Booklet (saddle-stitch)</option>
+          <option value="nup">Auto layout (N-up)</option>
+          <option value="step">Step &amp; repeat</option>
+          <option value="cutstack">Cut &amp; stack</option>
+          <option value="tile">Poster tiling</option>
+          <option value="marks">Crop marks &amp; bleed</option>
+        </select>
+        <select value={String(p.sheet || "A4")} onChange={(e) => onUpdateParam(step.id, "sheet", e.target.value)} className={field} aria-label="Sheet size">
+          {["auto", "A3", "A3+", "A4", "A5", "SRA3", "Letter", "Legal", "Tabloid"].map((s) => (
+            <option key={s} value={s}>
+              {s === "auto" ? "Auto sheet" : s}
+            </option>
+          ))}
+        </select>
+        <input
+          type="number"
+          min={0}
+          max={10}
+          step={0.5}
+          value={Number(p.bleed_mm ?? 0)}
+          onChange={(e) => onUpdateParam(step.id, "bleed_mm", Math.max(0, Number(e.target.value) || 0))}
+          aria-label="Bleed (mm)"
+          placeholder="Bleed mm"
+          className={`${field} font-mono`}
+        />
+        <label className="flex items-center gap-1.5 text-xs">
+          <input type="checkbox" checked={Boolean(p.crop_marks)} onChange={(e) => onUpdateParam(step.id, "crop_marks", e.target.checked)} />
+          Crop marks
+        </label>
+      </div>
+    );
+  }
+
   if (op === "pdf_layout") {
     return (
       <div className="mt-2 grid grid-cols-3 gap-2">

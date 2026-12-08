@@ -1,7 +1,9 @@
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Cpu, Eye, ShieldCheck, Workflow } from "lucide-react";
+import { ArrowRight, Cpu, Eye, ShieldCheck, Workflow } from "lucide-react";
 import { HeroSmartDropzone } from "@/components/home/HeroSmartDropzone";
 import { ToolCategoryGrid } from "@/components/home/ToolCategoryGrid";
+import { IntentBoard } from "@/components/home/IntentBoard";
+import { AllToolsHeading } from "@/components/home/AllToolsHeading";
 import { PersonalSpaceSection } from "@/components/home/PersonalSpaceSection";
 import { TodayStrip } from "@/components/reminders/TodayStrip";
 import { JsonLd } from "@/components/seo/JsonLd";
@@ -59,72 +61,34 @@ export default function HomePage() {
       <JsonLd data={jsonLd} />
       <TodayStrip />
       <HeroSmartDropzone />
-      <ToolCategoryGrid />
+      <IntentBoard />
+      <div id="all-tools" className="border-t border-line">
+        <h2 className="mx-auto max-w-[1400px] px-4 pt-8 text-[20px] font-bold tracking-[-0.01em] text-fg sm:px-6 lg:px-8">
+          <AllToolsHeading />
+        </h2>
+        <ToolCategoryGrid />
+      </div>
       <PersonalSpaceSection />
 
-      {/* Differentiator Highlights Section (SEO & GEO Structured Summary) */}
-      <section className="border-t border-slate-200 bg-white py-14 dark:border-slate-800 dark:bg-slate-950">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div>
-              <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-                Engineered Beyond Smallpdf
-              </h2>
-              <p className="mt-2 max-w-2xl text-sm text-slate-600 dark:text-slate-400">
-                Built around transparent execution, full custom parameter control, and zero daily paywalls.
-              </p>
-            </div>
-            <Link
-              href="/compare/formaknot-vs-smallpdf"
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-800 transition-colors duration-200 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
-            >
-              Read Full Comparison
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </div>
-
-          <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {highlights.map((item) => {
-              const Icon = item.icon;
-              return (
-                <div
-                  key={item.title}
-                  className="rounded-xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-900"
-                >
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-blue-600 text-white">
-                    <Icon className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <h3 className="mt-4 text-base font-bold text-slate-900 dark:text-slate-50">
-                    {item.title}
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                    {item.desc}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="mt-10 rounded-xl border border-slate-200 bg-slate-50 p-6 dark:border-slate-800 dark:bg-slate-900">
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
-              Custom Controls & Saved Presets on Every Tool
-            </h3>
-            <ul className="mt-3 grid grid-cols-1 gap-2.5 text-sm text-slate-600 sm:grid-cols-2 lg:grid-cols-3 dark:text-slate-300">
-              {[
-                "Exact Target KB / MB compression cap",
-                "Custom DPI (48-300), Quality (1-100) & Grayscale",
-                "Video CRF, Bitrate, Resolution, FPS & Trim",
-                "Custom PDF Paper Size, Margins & Orientation",
-                "Custom Watermark Angle, Opacity & Tiling",
-                "Save & reuse your own Custom Presets locally",
-              ].map((bullet) => (
-                <li key={bullet} className="flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                  <span>{bullet}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+      {/* Differentiators (kept for SEO), compact strip */}
+      <section className="border-t border-line bg-surface">
+        <div className="mx-auto grid max-w-[1400px] gap-px overflow-hidden px-4 py-8 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
+          {highlights.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div key={item.title} className="p-4">
+                <Icon className="h-4 w-4 text-accent" aria-hidden="true" />
+                <h2 className="mt-2.5 text-[13px] font-semibold text-fg">{item.title}</h2>
+                <p className="mt-1 text-[12.5px] leading-relaxed text-fg-muted">{item.desc}</p>
+              </div>
+            );
+          })}
+        </div>
+        <div className="mx-auto max-w-[1400px] px-4 pb-8 sm:px-6 lg:px-8">
+          <Link href="/compare/formaknot-vs-smallpdf" className="inline-flex items-center gap-1.5 text-[12.5px] text-fg-muted hover:text-fg">
+            Engineered Beyond Smallpdf — read the full comparison
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
         </div>
       </section>
     </>

@@ -208,7 +208,7 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
       buffer: pdfBuf,
     });
 
-    await page.getByRole("button", { name: /Custom Controls|Pengaturan Custom/i }).click();
+    await page.getByRole("button", { name: /^(Advanced|Lanjutan)$/i }).click();
     await page.getByPlaceholder(/Preset name|Nama preset/i).fill("Portal < 250KB");
     await page.getByRole("button", { name: /Save Preset|Simpan Preset/i }).click();
     await expect(page.getByRole("button", { name: "Portal < 250KB", exact: true })).toBeVisible();
@@ -588,14 +588,14 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
     expect(afterZoomW).toBeGreaterThan(beforeZoomW + 30);
   });
 
-  test("Dashboard displays Popular + 7 category sections and Pipeline Builder exposes 23 grouped steps + recipes", async ({
+  test("Dashboard displays Popular + 8 category sections and Pipeline Builder exposes 24 grouped steps + recipes", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
 
     const sections = page.locator("[data-category-section]");
-    await expect(sections).toHaveCount(8);
+    await expect(sections).toHaveCount(10);
     await expect(sections.first()).toHaveAttribute("data-category-section", "popular");
     await sections.first().scrollIntoViewIfNeeded();
     await page.screenshot({
@@ -609,10 +609,10 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
 
     await page.getByRole("button", { name: /Video, GIF & Audio \(4\)/i }).click();
     await expect(page.locator("[data-category-section]")).toHaveCount(0);
-    await expect(page.getByText(/Video to Animated GIF|Video ke GIF Animasi/i)).toBeVisible();
+    await expect(page.locator("h3", { hasText: /Video to Animated GIF|Video ke GIF Animasi/i })).toBeVisible();
 
     await page.goto("/pipeline");
-    await expect(page.getByText(/23 (Operasi Tersedia|Modular Operations)/i)).toBeVisible();
+    await expect(page.getByText(/24 (Operasi Tersedia|Modular Operations)/i)).toBeVisible();
     await page.getByRole("button", { name: /PDF -> Numbers \+ 2-Up|PDF -> Nomor \+ 2-Up/i }).click();
     await expect(page.getByText("Pipeline Steps (3)")).toBeVisible();
 
@@ -881,5 +881,23 @@ test.describe("FormaKnot by IWNOTS E2E & Visual Validation", () => {
     await expect(alerts.first()).toContainText(/terkunci kata sandi|Unlock PDF|Buka Kunci PDF/i);
     await expect(alerts.first()).not.toContainText(/Network request|ValueError|500/);
     await expect(page.getByText("99%")).toHaveCount(0);
+  });
+
+  test("Print Studio imposes a booklet with a live sheet proof and exports a print PDF", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/print?mode=booklet");
+    await expect(page.getByRole("button", { name: /Booklet/i }).first()).toHaveAttribute("aria-pressed", "true");
+
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "zine.pdf",
+      mimeType: "application/pdf",
+      buffer: await buildSamplePdfBuffer("Zine page", 420, 595),
+    });
+    await expect(page.getByTestId("print-sheet-preview")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/1 \/ 2/)).toBeVisible();
+
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: /Export print PDF|Ekspor PDF cetak/i }).click();
+    expect((await download).suggestedFilename()).toBe("zine_booklet.pdf");
   });
 });

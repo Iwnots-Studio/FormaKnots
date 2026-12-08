@@ -82,21 +82,23 @@ export default async function ToolDetailPage({
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div>
       <JsonLd data={appSchema} />
       <JsonLd data={breadcrumbSchema} />
       <JsonLd data={faqSchema} />
 
-      <nav aria-label="Breadcrumb" className="mb-5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-        <Link href="/" className="hover:text-blue-600 dark:hover:text-blue-400">
+      <nav aria-label="Breadcrumb" className="flex h-9 items-center gap-1.5 border-b border-line bg-canvas px-4 text-[12.5px] text-fg-subtle sm:px-5">
+        <Link href="/" className="hover:text-fg">
           FormaKnot
         </Link>
-        <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-        <span className="font-semibold text-slate-800 dark:text-slate-200">{tool.title.en}</span>
+        <ChevronRight className="h-3 w-3" aria-hidden="true" />
+        <span className="text-fg-muted">{tool.title.en}</span>
       </nav>
 
       <ToolWorkspace tool={tool} />
-      <ToolSeoContent tool={tool} />
+      <div className="mx-auto max-w-6xl px-4 pb-10 sm:px-6 lg:px-8">
+        <ToolSeoContent tool={tool} />
+      </div>
     </div>
   );
 }

@@ -2,36 +2,187 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * FormaKnot design tokens: "paper desk". Warm paper canvas, ink text, one ink-blue accent,
+ * soft paper tints per intent. Semantic tokens switch with the .dark class (warm charcoal).
+ * The slate + blue palettes are remapped so existing utility classes pick up the same world.
+ */
 :root {
-  --bg-canvas: #F8FAFC;
-  --bg-surface: #FFFFFF;
-  --bg-subtle: #F1F5F9;
-  --text-primary: #0F172A;
-  --text-secondary: #475569;
-  --border-default: #E2E8F0;
-  --brand-primary: #2563EB;
-  --brand-secondary: #3B82F6;
-  --cta-accent: #EA580C;
+  --canvas: #f5f3ee;
+  --surface: #ffffff;
+  --surface-2: #faf8f4;
+  --surface-3: #efece5;
+  --line: #e4e0d6;
+  --line-strong: #cdc7ba;
+  --fg: #1b1a17;
+  --fg-muted: #57534b;
+  --fg-subtle: #736e65;
+  --accent: #2f4fd8;
+  --accent-hover: #2440bc;
+  --accent-soft: #e8ecfd;
+  --accent-fg: #ffffff;
+  --ok: #1d7a4f;
+  --warn: #9a5b00;
+  --danger: #c0303b;
+  --mark-trim: #1b1a17;
+  --mark-bleed: #d93f46;
+  --mark-safe: #0a8fa8;
+  --mark-fold: #c22c84;
+  --sheet: #ffffff;
+  --shadow-soft: 0 1px 2px rgb(27 26 23 / 0.06), 0 6px 20px -8px rgb(27 26 23 / 0.12);
+
+  /* Intent tints (background / ink). */
+  --tint-shrink-bg: #fcebdd; --tint-shrink-fg: #9a440c;
+  --tint-combine-bg: #e2edfb; --tint-combine-fg: #1d5aa0;
+  --tint-convert-bg: #e2f0e6; --tint-convert-fg: #2a6843;
+  --tint-edit-bg: #f9e3e5; --tint-edit-fg: #9e303c;
+  --tint-print-bg: #dcf0f3; --tint-print-fg: #0d6370;
+  --tint-make-bg: #ede6fa; --tint-make-fg: #5f40a3;
+  --tint-scan-bg: #f3ecd8; --tint-scan-fg: #735510;
+  --tint-image-bg: #f7e2f0; --tint-image-fg: #8f3072;
+  --tint-media-bg: #dff1ec; --tint-media-fg: #1b665a;
+  --tint-personal-bg: #ebe8e1; --tint-personal-fg: #47433c;
+  color-scheme: light;
 }
 
 .dark {
-  --bg-canvas: #0B1120;
-  --bg-surface: #111827;
-  --bg-subtle: #1E293B;
-  --text-primary: #F8FAFC;
-  --text-secondary: #94A3B8;
-  --border-default: #1E293B;
-  --brand-primary: #3B82F6;
-  --brand-secondary: #60A5FA;
-  --cta-accent: #EA580C;
+  --canvas: #12110f;
+  --surface: #1a1916;
+  --surface-2: #201e1b;
+  --surface-3: #2a2824;
+  --line: #2e2c28;
+  --line-strong: #3f3c36;
+  --fg: #f2efe8;
+  --fg-muted: #b5b0a5;
+  --fg-subtle: #8f8a7f;
+  --accent: #8199ff;
+  --accent-hover: #9aaeff;
+  --accent-soft: #1d2340;
+  --accent-fg: #0f1430;
+  --ok: #52c98f;
+  --warn: #e8a84a;
+  --danger: #ff6b73;
+  --mark-trim: #f2efe8;
+  --mark-bleed: #ff6b73;
+  --mark-safe: #43c6dc;
+  --mark-fold: #f074bb;
+  --sheet: #fbfaf7;
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -10px rgb(0 0 0 / 0.5);
+
+  --tint-shrink-bg: #3a2416; --tint-shrink-fg: #f2b48a;
+  --tint-combine-bg: #172638; --tint-combine-fg: #9cc3ee;
+  --tint-convert-bg: #18291f; --tint-convert-fg: #9ed3b1;
+  --tint-edit-bg: #3a1c20; --tint-edit-fg: #f0a9b1;
+  --tint-print-bg: #13292c; --tint-print-fg: #8fd5df;
+  --tint-make-bg: #251d38; --tint-make-fg: #c6b3f2;
+  --tint-scan-bg: #2e2716; --tint-scan-fg: #e3c97e;
+  --tint-image-bg: #341a2d; --tint-image-fg: #eda6d6;
+  --tint-media-bg: #15292a; --tint-media-fg: #8fd6c6;
+  --tint-personal-bg: #2a2824; --tint-personal-fg: #d6d1c6;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-fg);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-mark-trim: var(--mark-trim);
+  --color-mark-bleed: var(--mark-bleed);
+  --color-mark-safe: var(--mark-safe);
+  --color-mark-fold: var(--mark-fold);
+  --color-sheet: var(--sheet);
+  --shadow-card: var(--shadow-soft);
+}
+
+@theme {
+  /* Warm paper/ink neutrals (replace the cool slate everywhere). */
+  --color-slate-50: #faf8f4;
+  --color-slate-100: #f3f0ea;
+  --color-slate-200: #e4e0d6;
+  --color-slate-300: #cdc7ba;
+  --color-slate-400: #a29c8f;
+  --color-slate-500: #736e65;
+  --color-slate-600: #57534b;
+  --color-slate-700: #3f3c36;
+  --color-slate-800: #2a2824;
+  --color-slate-900: #1b1a17;
+  --color-slate-950: #12110f;
+
+  /* Ink-blue accent. */
+  --color-blue-50: #eef1fe;
+  --color-blue-100: #e0e6fd;
+  --color-blue-200: #c3cefb;
+  --color-blue-300: #9baef8;
+  --color-blue-400: #8199ff;
+  --color-blue-500: #4f6bea;
+  --color-blue-600: #2f4fd8;
+  --color-blue-700: #2440bc;
+  --color-blue-800: #1e3596;
+  --color-blue-900: #1d2f73;
+  --color-blue-950: #141e45;
+
+  /* Orange CTAs from earlier screens follow the single ink-blue accent. */
+  --color-orange-50: #eef1fe;
+  --color-orange-100: #e0e6fd;
+  --color-orange-200: #c3cefb;
+  --color-orange-300: #9baef8;
+  --color-orange-400: #8199ff;
+  --color-orange-500: #4f6bea;
+  --color-orange-600: #2f4fd8;
+  --color-orange-700: #2f4fd8;
+  --color-orange-800: #2440bc;
+  --color-orange-900: #1d2f73;
+  --color-orange-950: #141e45;
+
+  /* Soft, friendly radii: 8px controls, 12px cards. */
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.25rem;
 }
 
 html,
 body {
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
+  background-color: var(--canvas);
+  color: var(--fg);
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  font-feature-settings: "cv11", "ss01";
   overflow-x: hidden;
+}
+
+/* Numbers line up in every panel. */
+input[type="number"],
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+/* Quiet scrollbars inside panels. */
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -43,4 +194,45 @@ body {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/*
+ * Inspector density: the per-tool option blocks keep their markup; this unlayered
+ * rule (beats Tailwind's utility layer) tightens them to tool-panel sizing.
+ */
+.inspector select,
+.inspector input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+.inspector textarea {
+  min-height: 2.375rem;
+  border-radius: 0.5rem;
+  border-color: var(--line);
+  background-color: var(--surface-2);
+  color: var(--fg);
+  font-size: 13.5px;
+}
+.inspector select,
+.inspector input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]) {
+  height: 2.375rem;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.inspector input[type="number"] {
+  font-family: var(--font-mono), ui-monospace, monospace;
+}
+.inspector select:hover,
+.inspector input:hover {
+  border-color: var(--line-strong);
+}
+.inspector label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--fg-muted);
+}
+.inspector input[type="range"] {
+  accent-color: var(--accent);
+  height: 1rem;
+}
+.inspector input[type="checkbox"],
+.inspector input[type="radio"] {
+  accent-color: var(--accent);
 }

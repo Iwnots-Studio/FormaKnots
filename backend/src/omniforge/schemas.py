@@ -249,3 +249,86 @@ class PipelineStepReport(BaseModel):
     output_bytes: int
     duration_ms: float
     notes: str = ""
+
+
+# --- Print Studio: render a browser-computed imposition plan ---------------------------------
+# The browser plans (layout logic lives in one place); the worker only draws. Every number is
+# bounded and finite, and sizes are capped, because this is a trust boundary.
+
+_Coord = Field(ge=-100_000.0, le=100_000.0, allow_inf_nan=False)
+_Size = Field(ge=0.0, le=100_000.0, allow_inf_nan=False)
+
+
+class PlanRect(BaseModel):
+    """Rectangle in PDF points, origin bottom-left (y-up)."""
+
+    model_config = {"extra": "forbid"}
+    x: float = _Coord
+    y: float = _Coord
+    w: float = _Size
+    h: float = _Size
+
+
+class PlanPlacement(BaseModel):
+    """Draw `clip` (displayed source page, crop-relative, y-up) into `dest`, turned clockwise."""
+
+    model_config = {"extra": "forbid"}
+    src: int = Field(ge=-1, le=100_000)
+    clip: PlanRect
+    dest: PlanRect
+    rotate: Literal[0, 90, 180, 270] = 0
+
+
+class PlanMark(BaseModel):
+    """Printer mark: line, registration target, colour patch, or slug text."""
+
+    model_config = {"extra": "forbid"}
+    kind: Literal["line", "target", "patch", "text"]
+    x: float = Field(default=0.0, ge=-100_000.0, le=100_000.0, allow_inf_nan=False)
+    y: float = Field(default=0.0, ge=-100_000.0, le=100_000.0, allow_inf_nan=False)
+    x2: float = Field(default=0.0, ge=-100_000.0, le=100_000.0, allow_inf_nan=False)
+    y2: float = Field(default=0.0, ge=-100_000.0, le=100_000.0, allow_inf_nan=False)
+    w: float = Field(default=0.0, ge=0.0, le=100_000.0, allow_inf_nan=False)
+    h: float = Field(default=0.0, ge=0.0, le=100_000.0, allow_inf_nan=False)
+    r: float = Field(default=0.0, ge=0.0, le=1_000.0, allow_inf_nan=False)
+    width: float = Field(default=0.25, ge=0.0, le=20.0, allow_inf_nan=False)
+    dash: list[float] = Field(default_factory=list, max_length=8)
+    cmyk: list[float] = Field(default_factory=lambda: [1.0, 1.0, 1.0, 1.0], min_length=4, max_length=4)
+    size: float = Field(default=6.0, ge=1.0, le=200.0, allow_inf_nan=False)
+    text: str = Field(default="", max_length=200)
+
+
+class PlanSheet(BaseModel):
+    model_config = {"extra": "forbid"}
+    w: float = Field(gt=0.0, le=14_400.0, allow_inf_nan=False)
+    h: float = Field(gt=0.0, le=14_400.0, allow_inf_nan=False)
+    placements: list[PlanPlacement] = Field(default_factory=list, max_length=1_000)
+    marks: list[PlanMark] = Field(default_factory=list, max_length=5_000)
+    trim_box: PlanRect | None = None
+    bleed_box: PlanRect | None = None
+
+
+class PrintPlan(BaseModel):
+    model_config = {"extra": "forbid"}
+    sheets: list[PlanSheet] = Field(min_length=1, max_length=2_000)
+
+
+class RedactSearchOptions(BaseModel):
+    """Find-and-redact: literal terms plus named regex presets. Text is removed, not covered."""
+
+    model_config = {"extra": "forbid"}
+    terms: list[str] = Field(default_factory=list, max_length=200)
+    presets: list[Literal["emails", "phones", "idnums", "cards"]] = Field(default_factory=list, max_length=4)
+    fill: Literal["black", "white"] = "black"
+
+
+class PreflightOptions(BaseModel):
+    model_config = {"extra": "forbid"}
+    want_bleed_mm: float = Field(default=3.0, ge=0.0, le=20.0, allow_inf_nan=False)
+    min_ppi: float = Field(default=240.0, ge=36.0, le=2400.0, allow_inf_nan=False)
+    min_line_pt: float = Field(default=0.25, ge=0.01, le=5.0, allow_inf_nan=False)
+
+
+class HairlineOptions(BaseModel):
+    model_config = {"extra": "forbid"}
+    min_pt: float = Field(default=0.25, ge=0.05, le=5.0, allow_inf_nan=False)

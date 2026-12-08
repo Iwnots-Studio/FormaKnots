@@ -4,6 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   FileStack,
+  FolderOpen,
+  Keyboard,
+  Printer,
   Globe,
   History,
   Layers,
@@ -18,6 +21,8 @@ import {
 import { useAppPrefs } from "@/lib/i18n/I18nProvider";
 import { CATEGORY_META, TOOLS_REGISTRY } from "@/lib/tools/registry";
 import { ToolIcon } from "@/components/tools/ToolIcon";
+import { Kbd } from "@/components/ui/Button";
+import { pickOutputFolder } from "@/lib/platform/outputFolder";
 
 interface PaletteItem {
   id: string;
@@ -110,6 +115,18 @@ export function CommandPalette() {
         onSelect: () => {
           setOpen(false);
           router.push("/studio");
+        },
+      },
+      {
+        id: "page:print",
+        label: locale === "id" ? "Studio Cetak (Imposisi, Tanda Potong, Booklet)" : "Print Studio (Imposition, Marks, Booklet)",
+        sublabel: "/print",
+        keywords: "print imposition n-up booklet saddle crop marks bleed crease fold tile poster step repeat gang",
+        kind: "page",
+        href: "/print",
+        onSelect: () => {
+          setOpen(false);
+          router.push("/print");
         },
       },
       {
@@ -258,6 +275,28 @@ export function CommandPalette() {
           setOpen(false);
         },
       },
+      {
+        id: "action:output-folder",
+        label: locale === "id" ? "Pilih Folder Output" : "Choose Output Folder",
+        sublabel: "Action • Files",
+        keywords: "output folder directory save location export",
+        kind: "action",
+        onSelect: () => {
+          setOpen(false);
+          void pickOutputFolder();
+        },
+      },
+      {
+        id: "action:shortcuts",
+        label: locale === "id" ? "Pintasan Keyboard" : "Keyboard Shortcuts",
+        sublabel: "Action • Help  ?",
+        keywords: "keyboard shortcuts help hotkeys",
+        kind: "action",
+        onSelect: () => {
+          setOpen(false);
+          window.dispatchEvent(new Event("formaknot:open-shortcuts"));
+        },
+      },
     ];
 
     return [...toolItems, ...pageItems, ...actionItems];
@@ -278,15 +317,15 @@ export function CommandPalette() {
       role="dialog"
       aria-modal="true"
       aria-label="Global Command Palette"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/60 px-4 pt-20 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[12vh]"
       onClick={() => setOpen(false)}
     >
       <div
-        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+        className="w-full max-w-xl overflow-hidden rounded-xl border border-line-strong bg-surface shadow-[0_24px_64px_-12px_rgb(0_0_0/0.45)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
-          <Search className="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />
+        <div className="flex items-center gap-2.5 border-b border-line px-3.5 py-2.5">
+          <Search className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
@@ -315,21 +354,21 @@ export function CommandPalette() {
                 : "Jump to any tool, format (.epub, .zip, .pdf), page, or quick action..."
             }
             aria-label="Search FormaKnot commands and tools"
-            className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100"
+            className="h-7 w-full bg-transparent text-[14px] text-fg placeholder:text-fg-subtle focus:outline-none focus-visible:outline-none"
           />
           <button
             type="button"
             onClick={() => setOpen(false)}
             aria-label="Close command palette"
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-fg-subtle hover:bg-surface-3 hover:text-fg"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <ul className="max-h-96 overflow-y-auto p-2">
+        <ul className="scroll-thin max-h-[min(60vh,420px)] overflow-y-auto p-1.5">
           {filtered.length === 0 ? (
-            <li className="px-4 py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+            <li className="px-4 py-8 text-center text-xs text-fg-subtle">
               {locale === "id" ? "Tidak ditemukan tool atau aksi yang cocok." : "No matching tools or actions found."}
             </li>
           ) : (
@@ -341,14 +380,12 @@ export function CommandPalette() {
                     type="button"
                     onClick={item.onSelect}
                     onMouseEnter={() => setActiveIdx(idx)}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
-                      selected
-                        ? "bg-blue-50 text-blue-900 dark:bg-blue-950/70 dark:text-blue-100"
-                        : "text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800/70"
+                    className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-left ${
+                      selected ? "bg-surface-3 text-fg" : "text-fg-muted"
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-surface-2 text-fg-muted">
                         {item.kind === "tool" && item.iconName ? (
                           <ToolIcon name={item.iconName} className="h-4 w-4" />
                         ) : item.id === "action:theme" ? (
@@ -359,6 +396,12 @@ export function CommandPalette() {
                           <ShieldCheck className="h-4 w-4" />
                         ) : item.id === "page:studio" ? (
                           <FileStack className="h-4 w-4" />
+                        ) : item.id === "page:print" ? (
+                          <Printer className="h-4 w-4" />
+                        ) : item.id === "action:output-folder" ? (
+                          <FolderOpen className="h-4 w-4" />
+                        ) : item.id === "action:shortcuts" ? (
+                          <Keyboard className="h-4 w-4" />
                         ) : item.id === "page:pipeline" ? (
                           <Workflow className="h-4 w-4" />
                         ) : item.id === "page:history" ? (
@@ -370,14 +413,14 @@ export function CommandPalette() {
                         )}
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold">{item.label}</p>
-                        <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                        <p className="truncate text-[13px] font-medium text-fg">{item.label}</p>
+                        <p className="truncate text-[11.5px] text-fg-subtle">
                           {item.sublabel}
                         </p>
                       </div>
                     </div>
                     {item.badge && (
-                      <span className="hidden shrink-0 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 sm:inline-block dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                      <span className="hidden shrink-0 font-mono text-[10.5px] text-fg-subtle sm:inline-block">
                         {item.badge}
                       </span>
                     )}
@@ -388,8 +431,10 @@ export function CommandPalette() {
           )}
         </ul>
 
-        <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-2 text-[11px] text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
-          <span>↑↓ Navigate • ↵ Open • Esc Close</span>
+        <div className="flex items-center justify-between border-t border-line bg-surface-2 px-3.5 py-2 text-[11px] text-fg-subtle">
+          <span className="flex items-center gap-1.5">
+            <Kbd>↑↓</Kbd> {locale === "id" ? "pilih" : "navigate"} <Kbd>↵</Kbd> {locale === "id" ? "buka" : "open"} <Kbd>esc</Kbd>
+          </span>
           <span className="font-mono">{TOOLS_REGISTRY.length} Tools Indexed</span>
         </div>
       </div>
