@@ -1,4 +1,4 @@
-import { VaultCryptoError } from "../crypto/bytes";
+import { fromB64, toB64, VaultCryptoError } from "../crypto/bytes";
 import { decryptRecord, encryptRecord, type EncryptedRecord, type VaultKey } from "../crypto/envelope";
 import { stripQuick, validateExportFile, VAULT_FORMAT, VAULT_VERSION, type Tombstone, type VaultExportFile, type VaultHeader } from "../crypto/format";
 import type { KdfParams } from "../crypto/kdf";
@@ -15,6 +15,15 @@ import {
   unlockWithRecoveryKey,
   verifyMasterPassword,
 } from "../core";
+import {
+  ATTACHMENT_ID_PREFIX,
+  buildAttachmentRef,
+  isAttachmentId,
+  mergeAttachmentRefs,
+  validateAttachmentPayload,
+  type AttachmentPayload,
+  type NewAttachment,
+} from "../domain/attachments";
 import { auditItems, type AuditFinding } from "../domain/audit";
 import { importPasswordCsv, type CsvFormat } from "../domain/csvImport";
 import { sanitizeEnvVarName } from "../domain/providerDetect";
@@ -110,10 +119,11 @@ export function createVaultService(repo: VaultRepository, deps: VaultServiceDeps
   }
 
   async function loadAll(h: VaultHeader, key: VaultKey): Promise<UnlockResult> {
-    const records = await repo.listRecords();
+    const records = await repo.listItemRecords();
     const next = new Map<string, Entry>();
     const corruptIds: string[] = [];
     for (const rec of records) {
+      if (isAttachmentId(rec.id)) continue; // repositories that cannot range-skip them
       try {
         next.set(rec.id, { item: await decryptRecord<VaultItem>(key, rec), rev: rec.rev });
       } catch {
@@ -223,22 +233,64 @@ export function createVaultService(repo: VaultRepository, deps: VaultServiceDeps
       return { ...r, period: item.totp.period };
     },
 
-    async upsert(draft: ItemDraft): Promise<ItemSummary> {
-      requireUnlocked();
+    /**
+     * Save an item. `added` are new files/images (stored as their own encrypted records); `draft.attachments` lists
+     * the existing attachments to keep — the ones left out are deleted in the same transaction.
+     */
+    async upsert(draft: ItemDraft, added: NewAttachment[] = []): Promise<ItemSummary> {
+      const { vk: key } = requireUnlocked();
       const id = draft.id && entries.has(draft.id) ? draft.id : newId();
       const prev = entries.get(id);
-      const item = normalizeDraft(draft, id, now().toISOString(), prev?.item);
+      const ts = now().toISOString();
+      const prevRefs = prev?.item.attachments ?? [];
+      const built = (Array.isArray(added) ? added : []).map((file) => ({
+        file,
+        ...buildAttachmentRef(file, `${ATTACHMENT_ID_PREFIX}${newId()}`, ts, { imagesOnly: draft.kind === "image" }),
+      }));
+      const refs = mergeAttachmentRefs(draft.attachments, prevRefs, built.map((b) => b.ref));
+      const item = normalizeDraft({ ...draft, attachments: refs }, id, ts, prev?.item);
       const rev = (prev?.rev ?? 0) + 1;
-      await repo.putRecord(await writeEntry(item, rev));
+      const records = [await writeEntry(item, rev)];
+      for (const b of built) {
+        const payload: AttachmentPayload = {
+          type: "fk-attachment", v: 1, id: b.ref.id, itemId: id, mime: b.mime, data: toB64(b.file.bytes),
+        };
+        records.push(await encryptRecord(key, b.ref.id, 1, payload, ts));
+      }
+      const keptIds = new Set(refs.map((r) => r.id));
+      const dropped = prevRefs.filter((r) => !keptIds.has(r.id)).map((r) => ({ id: r.id, deletedAt: ts }));
+      await repo.putMany(records, dropped);
       entries.set(id, { item, rev });
       return toSummary(item);
     },
 
     async remove(id: string): Promise<void> {
       requireUnlocked();
-      requireEntry(id);
-      await repo.deleteRecord(id, now().toISOString());
+      const { item } = requireEntry(id);
+      const ts = now().toISOString();
+      const attachmentTombs = (item.attachments ?? []).map((r) => ({ id: r.id, deletedAt: ts }));
+      if (attachmentTombs.length > 0) await repo.putMany([], [{ id, deletedAt: ts }, ...attachmentTombs]);
+      else await repo.deleteRecord(id, ts);
       entries.delete(id);
+    },
+
+    /**
+     * One decrypted attachment, on explicit user action (opening an image, saving a file). Only attachments an
+     * item still lists. The type comes from the item's ref (sniffed for images when stored).
+     */
+    async getAttachment(attachmentId: string): Promise<{ name: string; mime: string; bytes: Uint8Array }> {
+      const { vk: key } = requireUnlocked();
+      let owner: { itemId: string; name: string; mime: string } | null = null;
+      for (const e of entries.values()) {
+        const ref = e.item.attachments?.find((r) => r.id === attachmentId);
+        if (ref) owner = { itemId: e.item.id, name: ref.name, mime: ref.mime };
+      }
+      if (!owner) throw new VaultStateError("not_found", "Attachment not found.");
+      const rec = await repo.getRecord(attachmentId);
+      if (!rec) throw new VaultStateError("not_found", "Attachment not found.");
+      const payload = validateAttachmentPayload(await decryptRecord(key, rec), attachmentId);
+      if (payload.itemId !== owner.itemId) throw new VaultCryptoError("tampered", "The attachment belongs to another item.");
+      return { name: owner.name, mime: owner.mime, bytes: fromB64(payload.data) };
     },
 
     async markRotated(id: string): Promise<ItemSummary> {
@@ -343,8 +395,12 @@ export function createVaultService(repo: VaultRepository, deps: VaultServiceDeps
       const report: ImportReport = { added: 0, updated: 0, deleted: 0, skipped: [], warnings: [], format: "fkvault" };
       const toWrite: EncryptedRecord[] = [];
       const staged = new Map<string, Entry>();
+      const { vk: key } = requireUnlocked();
+      const backupImages = new Map(file.items.filter((r) => isAttachmentId(r.id)).map((r) => [r.id, r]));
+      const imageTombs: Tombstone[] = [];
 
       for (const [index, rec] of file.items.entries()) {
+        if (isAttachmentId(rec.id)) continue; // copied below, together with the item that lists it
         let item: VaultItem;
         try {
           item = await decryptRecord<VaultItem>(backupKey, rec);
@@ -359,6 +415,23 @@ export function createVaultService(repo: VaultRepository, deps: VaultServiceDeps
         const rev = (local?.rev ?? 0) + 1;
         toWrite.push(await writeEntry(item, rev));
         staged.set(item.id, { item, rev });
+        // Images: re-encrypt the ones this vault does not have yet; drop local ones the newer version no longer lists.
+        for (const ref of item.attachments ?? []) {
+          if (await repo.getRecord(ref.id)) continue;
+          const src = backupImages.get(ref.id);
+          try {
+            if (!src) throw new Error("missing");
+            const payload = validateAttachmentPayload(await decryptRecord(backupKey, src), ref.id);
+            if (payload.itemId !== item.id) throw new Error("foreign");
+            toWrite.push(await encryptRecord(key, ref.id, 1, payload, src.updatedAt));
+          } catch {
+            report.warnings.push({ line: index + 1, reason: `attachment "${ref.name}" is missing or damaged in the backup` });
+          }
+        }
+        const keep = new Set((item.attachments ?? []).map((r) => r.id));
+        for (const r of local?.item.attachments ?? []) {
+          if (!keep.has(r.id)) imageTombs.push({ id: r.id, deletedAt: item.updatedAt });
+        }
         if (local) report.updated += 1;
         else report.added += 1;
       }
@@ -367,10 +440,11 @@ export function createVaultService(repo: VaultRepository, deps: VaultServiceDeps
         const local = entries.get(t.id);
         if (local && t.deletedAt > local.item.updatedAt && !staged.has(t.id)) {
           tombsToApply.push(t);
+          for (const r of local.item.attachments ?? []) imageTombs.push({ id: r.id, deletedAt: t.deletedAt });
           report.deleted += 1;
         }
       }
-      await repo.putMany(toWrite, tombsToApply);
+      await repo.putMany(toWrite, [...tombsToApply, ...imageTombs]);
       for (const [id, e] of staged) entries.set(id, e);
       for (const t of tombsToApply) entries.delete(t.id);
       return report;

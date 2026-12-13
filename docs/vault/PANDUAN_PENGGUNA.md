@@ -32,12 +32,16 @@ Saat membuat, aplikasi mengkalibrasi KDF untuk perangkatmu; bisa makan sekitar s
 | Login | Judul, username, password, URL, kode TOTP (opsional), catatan, tag, favorit |
 | API Key | Judul, secret, penyedia (terdeteksi otomatis dari awalan kunci), key ID, lingkungan (dev/staging/prod), proyek, scope, tanggal kedaluwarsa, interval rotasi (hari), tanggal rotasi terakhir, nama variabel `.env` |
 | Catatan aman | Judul dan isi catatan |
+| Gambar | Judul, minimal satu gambar (foto KTP, kartu, kode QR cadangan), catatan, tag, favorit |
+| Dokumen | Judul, minimal satu berkas (PDF, kontrak, sertifikat, Excel, ZIP, …), catatan, tag, favorit |
+
+Semua jenis item juga bisa diberi **lampiran** (lihat di bawah).
 
 Semua isian, termasuk judul, URL, dan penyedia, ikut terenkripsi. Daftar item hanya ditampilkan setelah brankas terbuka.
 
 - **Lihat nilai:** ikon mata menampilkan 20 detik, lalu tertutup sendiri.
 - **Salin:** ikon salin menyalin ke clipboard dan menghapusnya otomatis setelah 30 detik (pilihan 15, 30, 60, 90 detik di Alat & keamanan). Penghapusan hanya terjadi jika clipboard masih berisi nilai yang sama; bila platform tidak mengizinkan membaca clipboard, ia dihapus tanpa pengecekan.
-- **Filter:** Semua, Login, API Key, Catatan, Favorit, dan Perlu perhatian (hasil audit).
+- **Filter:** Semua, Login, API Key, Catatan, Gambar, Dokumen, Favorit, dan Perlu perhatian (hasil audit).
 
 ### TOTP (kode 2FA)
 
@@ -52,6 +56,24 @@ Password karakter acak (panjang 8–128, default 20; huruf besar/kecil, angka, s
 ### Audit "Perlu perhatian"
 
 Berjalan lokal. Menandai: password lemah, password dipakai ulang di beberapa item, password lebih dari 365 hari, API key yang kedaluwarsa dalam 14 hari atau sudah lewat, dan rotasi yang jatuh tempo dalam 7 hari.
+
+### Lampiran gambar dan dokumen
+
+Mulai v0.4.1. Di layar tambah/ubah item, tekan **Pilih berkas** (atau **Pilih gambar** pada item Gambar), atau tarik dan lepas berkas ke kotak bergaris.
+
+| | Gambar | Berkas lain |
+| :--- | :--- | :--- |
+| Format | PNG, JPEG, GIF, WebP, AVIF, BMP (dicek dari isi berkas, bukan nama) | Apa saja |
+| Ukuran maksimal | 5 MB per gambar, disimpan asli tanpa kompres | 25 MB per berkas |
+| Tampilan | Galeri; ketuk untuk melihat besar, geser dengan tombol panah | Daftar nama, ukuran, dan jenis |
+| Aksi | Simpan salinan | Simpan salinan |
+
+- Maksimal **20 lampiran per item**. Item Gambar hanya menerima gambar; SVG dan HEIC ditolak di sana. Berkas kosong ditolak.
+- Lampiran dienkripsi di perangkat, ikut cadangan `.fkvault` dan sinkronisasi, dan baru dibuka saat kamu melihat gambar atau menyimpan salinan. Membuka brankas tetap cepat walau lampirannya banyak.
+- Aplikasi **tidak pernah membuka atau menjalankan** berkas non-gambar. Untuk membacanya, simpan salinannya dulu.
+- **Salinan yang disimpan tidak terenkripsi.** Hapus salinan itu setelah selesai dipakai, terutama di komputer bersama.
+- Menghapus lampiran dari item (tombol ✕ di layar ubah, lalu Simpan) atau menghapus itemnya ikut menghapus lampiran di semua perangkat yang tersinkron.
+- Perbarui aplikasi di **semua** perangkat yang tersinkron ke v0.4.1 sebelum memakai lampiran. Versi lama gagal membuka brankas yang berisi lampiran.
 
 ## 5. Impor
 

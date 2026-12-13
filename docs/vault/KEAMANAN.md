@@ -39,10 +39,10 @@ Mengganti master password hanya membungkus ulang VK; record tidak berubah.
 IndexedDB `formaknot_vault` (terpisah dari `formaknot_local_history`), tiga store:
 
 - `meta`: header (format, versi, parameter KDF, salt, dua pembungkus VK, tanggal)
-- `items`: `{ id, rev, updatedAt, iv, ct }`
+- `items`: `{ id, rev, updatedAt, iv, ct }`. Lampiran (v0.4.1) adalah record di store yang sama dengan id `att_<uuid>`; isinya (nama berkas, jenis, byte) juga di dalam ciphertext, dengan kunci HKDF per record dan AAD `fkv1|id|rev` seperti item.
 - `tombstones`: `{ id, deletedAt }`
 
-**Plaintext hanya `id`, `rev`, `updatedAt`.** Judul, username, URL, penyedia, jenis item, tag, dan catatan semuanya ada di dalam ciphertext. Test *canary* memverifikasi bahwa rahasia uji tidak muncul sebagai plaintext di IndexedDB maupun localStorage.
+**Plaintext hanya `id`, `rev`, `updatedAt`.** Judul, username, URL, penyedia, jenis item, tag, catatan, serta nama dan isi lampiran semuanya ada di dalam ciphertext. Yang terlihat dari luar: jumlah record `att_` dan ukuran ciphertext-nya, sehingga orang yang menyalin disk bisa memperkirakan ada berapa lampiran dan seberapa besar. Test *canary* memverifikasi bahwa rahasia uji tidak muncul sebagai plaintext di IndexedDB maupun localStorage.
 
 File `.fkvault` berisi header + record + penanda hapus apa adanya; aman disimpan di mana saja, tetapi kekuatannya tetap sama dengan master password cadangan itu.
 
@@ -60,6 +60,8 @@ File `.fkvault` berisi header + record + penanda hapus apa adanya; aman disimpan
 | Brankas terbuka tak sengaja | Kunci otomatis idle, latar belakang (60 detik), pindah halaman |
 | Clipboard | Dihapus otomatis (default 30 detik) bila masih berisi nilai yang sama |
 | Server ter-host mengirim JS lain | Brankas mati total di web |
+| Lampiran berbahaya (HTML, SVG berskrip, berkas yang menyamar sebagai gambar) | Hanya byte yang terdeteksi sebagai PNG/JPEG/GIF/WebP/AVIF/BMP yang dirender di `<img>`. Berkas lain tidak pernah dibuka atau dijalankan, hanya bisa disimpan salinannya. Klaim tipe gambar tanpa byte cocok disimpan sebagai `application/octet-stream` |
+| Lampiran terhapus tertinggal | Hapus lampiran atau item menulis tombstone dalam transaksi yang sama, dan tombstone ikut sinkronisasi |
 
 ### Tidak dilindungi (jujur ke pengguna)
 
@@ -68,6 +70,7 @@ File `.fkvault` berisi header + record + penanda hapus apa adanya; aman disimpan
 - **Lupa password dan kehilangan Recovery Key**: tidak ada jalan pulih.
 - **Manipulasi data oleh pihak yang punya akses tulis ke disk**: perubahan isi record terdeteksi (GCM) dan item yang gagal diverifikasi disembunyikan dengan pemberitahuan jumlahnya, tetapi **penghapusan atau rollback seluruh record belum dideteksi**. Manifest integritas dijadwalkan v2.
 - **Brute-force ringan atas password lemah**: Argon2id memperlambat, tetapi password pendek tetap rentan. Jeda setelah 5 kali salah hanya kenyamanan UI, bukan batas keamanan.
+- **Salinan lampiran**: "Simpan salinan" menulis berkas **tidak terenkripsi** ke lokasi yang dipilih pengguna. Gambar dan berkas yang sedang dibuka ada di memori sebagai `Blob` plaintext; URL-nya dicabut saat ditutup atau saat brankas terkunci, tetapi JavaScript tidak menjamin memorinya langsung ditimpa.
 - **Layar dan clipboard**: belum ada `FLAG_SECURE` dan penanda clipboard sensitif (M5). Perekaman layar dan aplikasi pembaca clipboard masih bisa melihat nilai yang sedang ditampilkan atau disalin.
 
 ## 5. Pengerasan yang sudah diterapkan

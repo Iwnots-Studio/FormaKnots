@@ -18,7 +18,8 @@ Dokumen desain asli (ADR, temuan keamanan S1–S7, rancangan pengingat): [`../AR
 
 ## Ringkasan fitur (sudah ada)
 
-- Tiga jenis item: **Login** (dengan TOTP RFC 6238), **API Key** (deteksi provider, lingkungan, kedaluwarsa, interval rotasi, nama variabel `.env`), **Catatan aman**.
+- Lima jenis item: **Login** (dengan TOTP RFC 6238), **API Key** (deteksi provider, lingkungan, kedaluwarsa, interval rotasi, nama variabel `.env`), **Catatan aman**, **Gambar** (v0.4.1), dan **Dokumen** (v0.4.1).
+- **Lampiran terenkripsi** (v0.4.1): setiap item bisa membawa hingga 20 lampiran. Gambar PNG/JPEG/GIF/WebP/AVIF/BMP maks 5 MB (disimpan asli, tampil sebagai galeri); berkas lain apa pun maks 25 MB (tidak pernah dibuka aplikasi, hanya bisa "Simpan salinan"). Ikut cadangan `.fkvault` dan sinkronisasi.
 - Generator password karakter acak, meter kekuatan (zxcvbn, dimuat saat dibutuhkan).
 - Audit lokal: password lemah, dipakai ulang, terlalu lama, API key mendekati/lewat kedaluwarsa, rotasi jatuh tempo.
 - Cadangan terenkripsi `.fkvault` dengan merge; impor CSV (Chrome, Edge, Firefox, Bitwarden); ekspor CSV/`.env` plaintext dengan konfirmasi ulang master password.
@@ -40,8 +41,8 @@ Alasan web dimatikan: server yang meng-host bisa mengirim JavaScript berbeda di 
 ## Belum ada (jangan diandalkan)
 
 - Pengingat sudah ada ([reminders/](../reminders/README.md)); **notifikasi saat aplikasi tertutup di Android belum diverifikasi** (dependensi Capacitor belum ditambahkan).
-- Buka cepat dengan Windows Hello/biometrik, `FLAG_SECURE`, penanda clipboard sensitif Android 13+: **Direncanakan (M5)**.
+- Buka cepat dengan sidik jari / Windows Hello sudah ada (master password wajib lagi setelah 7 hari). `FLAG_SECURE` dan penanda clipboard sensitif Android 13+: **direncanakan**.
 - Generator passphrase (kata acak): ada di rancangan, **belum dibangun**.
-- Sinkronisasi antar perangkat: tidak ada. Pindah perangkat lewat file `.fkvault`.
+- Sinkronisasi antar perangkat sudah ada sejak v0.3.1, langsung perangkat-ke-perangkat tanpa server ([sync/](../sync/README.md)); hanya ciphertext yang berpindah. Lampiran ikut tersinkron. Cadangan `.fkvault` tetap bisa dipakai.
 - Pengecekan kebocoran (HIBP): tidak ada, karena membutuhkan jaringan.
 - Audit keamanan independen: belum. Jangan menganggap ini setara password manager yang sudah diaudit (Bitwarden, KeePassXC).

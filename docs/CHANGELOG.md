@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [0.4.1] - not yet released
+
+Release notes: [`releases/v0.4.1.md`](./releases/v0.4.1.md). All package versions aligned at 0.4.1 (web, desktop, mobile, backend); Android `versionCode` 6. Vault docs updated ([`vault/`](./vault/README.md)).
+
+### Added
+- **Vault images**: every vault item (login, API key, secure note) can carry up to 20 images, and a new **Image** item type (with its own "Images" filter tab and "New image" menu entry) holds ID-card scans, backup QR codes and the like.
+  - Originals are kept as-is (no re-encoding), up to 5 MB each. PNG, JPEG, GIF, WebP, AVIF and BMP, detected from the file's magic bytes; SVG and HEIC are refused.
+  - Each image is its own AES-256-GCM record (`att_<uuid>`, per-record HKDF key, AAD bound to id + rev) in the existing `items` store, so `.fkvault` backups and device sync carry it without any format change. Unlock skips image records by key range; an image is decrypted only when its item is opened, shown through a `blob:` URL that is revoked on close or lock.
+  - Removing an image from an item, or deleting the item, tombstones the image records in the same transaction. Importing a backup re-encrypts referenced images under this vault's key.
+  - "Save a copy" in the image viewer writes the plaintext image through `saveExportedBlob()` (never `addHistoryEntry`) and says that the copy is unencrypted.
+- **Vault documents and files**: attachments are no longer limited to images. Any file (PDF, Office, CSV, archives…) up to 25 MB can be attached to any item, and a new **Document** item type has its own "Documents" tab and "New document" menu entry. Up to 20 attachments per item in total.
+  - Same storage as images: one AES-256-GCM `att_` record per file, decrypted only when the user saves a copy, carried by backups and sync unchanged.
+  - Files are opaque: the app never opens, previews or executes them; the only action is "Save a copy" (through `saveExportedBlob()`, with the unencrypted-copy note). Only bytes sniffed as PNG/JPEG/GIF/WebP/AVIF/BMP are ever rendered; a non-image that claims an image type is stored as `application/octet-stream`. Image items still accept images only.
+  - Empty files are refused.
+
+### Notes
+- Update every synced device before syncing a vault that has images or documents: an older app version cannot read attachment records, Image items or Document items and fails to open such a vault.
+
 ## [0.4.0] - 2026-12-08
 
 Release notes: [`releases/v0.4.0.md`](./releases/v0.4.0.md). All package versions aligned at 0.4.0 (web, desktop, mobile, backend); Android `versionCode` 5; service-worker cache `formaknot-shell-v4`.
