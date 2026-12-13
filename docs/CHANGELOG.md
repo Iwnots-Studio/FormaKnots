@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+- **Vault images**: every vault item (login, API key, secure note) can carry up to 20 images, and a new **Image** item type (with its own "Images" filter tab and "New image" menu entry) holds ID-card scans, backup QR codes and the like.
+  - Originals are kept as-is (no re-encoding), up to 5 MB each. PNG, JPEG, GIF, WebP, AVIF and BMP, detected from the file's magic bytes; SVG and HEIC are refused.
+  - Each image is its own AES-256-GCM record (`att_<uuid>`, per-record HKDF key, AAD bound to id + rev) in the existing `items` store, so `.fkvault` backups and device sync carry it without any format change. Unlock skips image records by key range; an image is decrypted only when its item is opened, shown through a `blob:` URL that is revoked on close or lock.
+  - Removing an image from an item, or deleting the item, tombstones the image records in the same transaction. Importing a backup re-encrypts referenced images under this vault's key.
+  - "Save a copy" in the image viewer writes the plaintext image through `saveExportedBlob()` (never `addHistoryEntry`) and says that the copy is unencrypted.
+
+### Notes
+- Update every synced device before syncing a vault that has images: an older app version cannot read image records or Image items and fails to open such a vault.
+
+## [0.3.1] - not yet released
+
 ## [0.4.0] - 2026-12-08
 
 Release notes: [`releases/v0.4.0.md`](./releases/v0.4.0.md). All package versions aligned at 0.4.0 (web, desktop, mobile, backend); Android `versionCode` 5; service-worker cache `formaknot-shell-v4`.

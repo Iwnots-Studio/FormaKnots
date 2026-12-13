@@ -7,6 +7,7 @@ import { copySensitive } from "@/lib/platform/clipboard";
 import { useVaultSession } from "@/lib/vault/VaultSessionContext";
 import type { AuditFinding } from "@/lib/vault/domain/audit";
 import type { ItemSummary, SecretField } from "@/lib/vault/domain/types";
+import { AttachmentGallery } from "./attachments/AttachmentGallery";
 import { ENV_BADGE, KIND_ICON } from "./ItemList";
 import { btn, ErrorText, useVaultCopy, vaultErrorText } from "./ui";
 
@@ -247,71 +248,77 @@ export function ItemDetail({
         </ul>
       )}
 
-      <dl className="rounded-xl border border-slate-200 px-4 dark:border-slate-800">
-        {item.kind === "login" && (
-          <>
-            {item.subtitle && <PlainRow label={c.username} value={item.subtitle} copyable />}
-            <SecretRow itemId={item.id} field="password" label={c.password} />
-            {item.hasTotp && <TotpRow itemId={item.id} />}
-            {item.urls?.map((u) => {
-              const href = safeHref(u);
-              return (
-                <Row key={u} label={c.website}>
-                  <p className="min-w-0 flex-1 truncate text-sm text-slate-900 dark:text-slate-100">{u}</p>
-                  {href && (
-                    <a href={href} target="_blank" rel="noopener noreferrer" className={btn.icon} aria-label={`${c.website}: ${u}`}>
-                      <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                    </a>
-                  )}
-                </Row>
-              );
-            })}
-            <PlainRow label={c.passwordAge} value={fmtDate(item.passwordChangedAt, locale)} />
-          </>
-        )}
-        {item.kind === "apiKey" && (
-          <>
-            <Row label={c.provider}>
-              <p className="flex-1 text-sm text-slate-900 dark:text-slate-100">{item.provider}</p>
-              {item.environment && (
-                <span className={`rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold uppercase ${ENV_BADGE[item.environment]}`}>
-                  {item.environment}
-                </span>
-              )}
-            </Row>
-            <SecretRow itemId={item.id} field="secret" label={c.secret} hint={item.secretHint} />
-            {item.keyId && <PlainRow label={c.keyId} value={item.keyId} copyable />}
-            {item.envVarName && <PlainRow label={c.envVar} value={item.envVarName} copyable />}
-            {item.project && <PlainRow label={c.project} value={item.project} />}
-            {item.scopes && item.scopes.length > 0 && <PlainRow label={c.scopes} value={item.scopes.join(", ")} />}
-            <PlainRow label={c.expiresAt} value={fmtDate(item.expiresAt, locale)} />
-            {item.rotateEveryDays && (
-              <Row label={c.lastRotated}>
-                <p className="flex-1 text-sm text-slate-900 dark:text-slate-100">
-                  {fmtDate(item.lastRotatedAt, locale)} <span className="text-slate-500">· {item.rotateEveryDays}d</span>
-                </p>
-                <button
-                  type="button"
-                  className={btn.secondary}
-                  onClick={async () => {
-                    try {
-                      await markRotated(item.id);
-                    } catch (err) {
-                      setError(vaultErrorText(err, c));
-                    }
-                  }}
-                >
-                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                  <span className="hidden sm:inline">{c.markRotated}</span>
-                </button>
+      {item.kind === "image" && <AttachmentGallery attachments={item.attachments ?? []} />}
+
+      {(item.kind !== "image" || item.hasNotes || item.tags.length > 0) && (
+        <dl className="rounded-xl border border-slate-200 px-4 dark:border-slate-800">
+          {item.kind === "login" && (
+            <>
+              {item.subtitle && <PlainRow label={c.username} value={item.subtitle} copyable />}
+              <SecretRow itemId={item.id} field="password" label={c.password} />
+              {item.hasTotp && <TotpRow itemId={item.id} />}
+              {item.urls?.map((u) => {
+                const href = safeHref(u);
+                return (
+                  <Row key={u} label={c.website}>
+                    <p className="min-w-0 flex-1 truncate text-sm text-slate-900 dark:text-slate-100">{u}</p>
+                    {href && (
+                      <a href={href} target="_blank" rel="noopener noreferrer" className={btn.icon} aria-label={`${c.website}: ${u}`}>
+                        <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                      </a>
+                    )}
+                  </Row>
+                );
+              })}
+              <PlainRow label={c.passwordAge} value={fmtDate(item.passwordChangedAt, locale)} />
+            </>
+          )}
+          {item.kind === "apiKey" && (
+            <>
+              <Row label={c.provider}>
+                <p className="flex-1 text-sm text-slate-900 dark:text-slate-100">{item.provider}</p>
+                {item.environment && (
+                  <span className={`rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold uppercase ${ENV_BADGE[item.environment]}`}>
+                    {item.environment}
+                  </span>
+                )}
               </Row>
-            )}
-          </>
-        )}
-        {item.kind === "note" && <SecretRow itemId={item.id} field="body" label={c.body} mono={false} multiline />}
-        {item.hasNotes && <SecretRow itemId={item.id} field="notes" label={c.notesLabel} mono={false} multiline />}
-        {item.tags.length > 0 && <PlainRow label={c.tags.split(" (")[0]} value={item.tags.join(", ")} />}
-      </dl>
+              <SecretRow itemId={item.id} field="secret" label={c.secret} hint={item.secretHint} />
+              {item.keyId && <PlainRow label={c.keyId} value={item.keyId} copyable />}
+              {item.envVarName && <PlainRow label={c.envVar} value={item.envVarName} copyable />}
+              {item.project && <PlainRow label={c.project} value={item.project} />}
+              {item.scopes && item.scopes.length > 0 && <PlainRow label={c.scopes} value={item.scopes.join(", ")} />}
+              <PlainRow label={c.expiresAt} value={fmtDate(item.expiresAt, locale)} />
+              {item.rotateEveryDays && (
+                <Row label={c.lastRotated}>
+                  <p className="flex-1 text-sm text-slate-900 dark:text-slate-100">
+                    {fmtDate(item.lastRotatedAt, locale)} <span className="text-slate-500">· {item.rotateEveryDays}d</span>
+                  </p>
+                  <button
+                    type="button"
+                    className={btn.secondary}
+                    onClick={async () => {
+                      try {
+                        await markRotated(item.id);
+                      } catch (err) {
+                        setError(vaultErrorText(err, c));
+                      }
+                    }}
+                  >
+                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                    <span className="hidden sm:inline">{c.markRotated}</span>
+                  </button>
+                </Row>
+              )}
+            </>
+          )}
+          {item.kind === "note" && <SecretRow itemId={item.id} field="body" label={c.body} mono={false} multiline />}
+          {item.hasNotes && <SecretRow itemId={item.id} field="notes" label={c.notesLabel} mono={false} multiline />}
+          {item.tags.length > 0 && <PlainRow label={c.tags.split(" (")[0]} value={item.tags.join(", ")} />}
+        </dl>
+      )}
+
+      {item.kind !== "image" && item.attachments && <AttachmentGallery attachments={item.attachments} />}
 
       <ErrorText message={error} />
 

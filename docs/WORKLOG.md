@@ -360,3 +360,11 @@ This file maintains a transparent, chronological record of all research, plannin
   - Vitest 356/356.
   - Backend pytest 34 passed. The same 4 environment-limited failures remain: ffmpeg, LibreOffice and tesseract.
 - **Not verified**: the CI release build itself; real devices and printers.
+
+## 2026-12-08 — Vault images (attachments + Image item type)
+- **User request**: add images to every vault entry, or as a separate menu. Decisions asked: both (attachments on all items + an "Image" item type), and keep originals (no downscaling).
+- **Design**: images as separate encrypted records (`att_` id prefix) in the existing `items` store, referenced by `AttachmentRef` metadata on the item. Chosen over embedding bytes in the item record so unlock does not decrypt megabytes of images, while backup (`listRecords`) and sync (vault adapter) need no change. `listItemRecords()` skips the `att_` key range; `getRecord()` fetches one image on demand.
+- **Built**: `lib/vault/domain/attachments.ts` (magic-byte sniffing, limits, ref merge that never accepts refs the item did not already have), service `upsert(draft, added)` / `getAttachment` / cascade on `remove` and `importBackup`, `components/vault/attachments/{AttachmentPicker,AttachmentGallery,AttachmentViewer,useAttachmentUrl}`, editor/detail/list/menu wiring, id/en strings. `toB64` now encodes in 32 KB chunks.
+- **Verified**: Vitest `attachments.test.ts` 13/13 plus existing vault + sync suites (no regressions); eslint and tsc clean for the changed code; manual run in `next dev` with `NEXT_PUBLIC_VAULT_DEV=1`: add image item (PNG + JPEG, SVG refused), viewer with arrow keys, lock/unlock, remove one image (record gone, tombstone written), login with an attached WebP; IndexedDB holds no image bytes or file names in plaintext.
+- **Not verified**: Tauri WebView2 and Android WebView (file picker/camera, `saveExportedBlob` for images), real device-to-device sync of image records, performance with many 5 MB images, vault e2e spec (not extended).
+- **Pre-existing, unrelated**: `updaterScripts.test.ts` fails 10 tests (`SyntaxError` loading the .mjs scripts) and tsc reports missing `qrcode`/`jsqr` modules in this checkout; both fail the same way without these changes.

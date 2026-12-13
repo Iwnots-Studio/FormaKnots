@@ -5,7 +5,11 @@ import type { Tombstone, VaultHeader } from "./crypto/format";
 export interface VaultRepository {
   getHeader(): Promise<VaultHeader | null>;
   putHeader(header: VaultHeader): Promise<void>;
+  /** Every record, items and image attachments alike (backups, sync). */
   listRecords(): Promise<EncryptedRecord[]>;
+  /** Item records only: unlocking must not read every image's ciphertext. */
+  listItemRecords(): Promise<EncryptedRecord[]>;
+  getRecord(id: string): Promise<EncryptedRecord | null>;
   putRecord(record: EncryptedRecord): Promise<void>;
   /** Removes the record and writes a tombstone in one transaction. */
   deleteRecord(id: string, deletedAt: string): Promise<void>;
