@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.4.1] - not yet released
+
+Release notes: [`releases/v0.4.1.md`](./releases/v0.4.1.md). All package versions aligned at 0.4.1 (web, desktop, mobile, backend); Android `versionCode` 6. Vault docs updated ([`vault/`](./vault/README.md)).
+
 ### Added
 - **Vault images**: every vault item (login, API key, secure note) can carry up to 20 images, and a new **Image** item type (with its own "Images" filter tab and "New image" menu entry) holds ID-card scans, backup QR codes and the like.
   - Originals are kept as-is (no re-encoding), up to 5 MB each. PNG, JPEG, GIF, WebP, AVIF and BMP, detected from the file's magic bytes; SVG and HEIC are refused.
@@ -15,8 +19,6 @@
 
 ### Notes
 - Update every synced device before syncing a vault that has images or documents: an older app version cannot read attachment records, Image items or Document items and fails to open such a vault.
-
-## [0.3.1] - not yet released
 
 ## [0.4.0] - 2026-12-08
 

@@ -19,7 +19,7 @@ frontend/src/
   app/vault/                  layout.tsx (VaultSessionProvider, kunci saat keluar halaman), page.tsx
   lib/vault/
     crypto/    bytes · kdf · envelope · recoveryKey · format · totp     (murni, tanpa DOM)
-    domain/    types · providerDetect · generator · validate · audit · csvImport
+    domain/    types · providerDetect · generator · validate · audit · csvImport · attachments
     core.ts    createVault · unlockWithPassword/Recovery · changeMasterPassword · rotateRecoveryKey · verifyMasterPassword
     ports.ts   VaultRepository (antarmuka penyimpanan)
     idbVaultRepository.ts      implementasi IndexedDB `formaknot_vault`
@@ -31,6 +31,7 @@ frontend/src/
   lib/platform/appLifecycle.ts onAppBackgroundChange
   components/vault/            VaultApp · VaultWorkspace · UnlockCard · CreateVaultWizard · ItemList · ItemDetail ·
                                ItemEditor · PasswordGenerator · StrengthMeter · VaultToolsDialog · backupFile · ui · vaultCopy
+  components/vault/attachments/ AttachmentPicker · AttachmentGallery · AttachmentViewer · AttachmentFileList · useAttachmentUrl
   components/home/PersonalSpaceSection.tsx
 frontend/scripts/sync-vendor-assets.mjs      menyalin aset FFmpeg/Tesseract ke public/vendor
 ```
@@ -46,7 +47,7 @@ UI (React) ──postMessage──► vault.worker.ts ──► VaultService ─
 ```
 
 - `client.ts` mengirim `{ id, method, args }` dan menunggu `{ id, ok, result | error }`.
-- Metode yang diizinkan didaftar di `VAULT_METHODS` (`protocol.ts`): `status`, `create`, `unlock`, `unlockWithRecovery`, `resetPasswordWithRecovery`, `lock`, `list`, `audit`, `getSecret`, `getItem`, `totp`, `upsert`, `remove`, `markRotated`, `verifyPassword`, `changePassword`, `rotateRecovery`, `exportBackup`, `importBackup`, `importCsv`, `exportPlain`, `destroy`. Nama di luar daftar ditolak.
+- Metode yang diizinkan didaftar di `VAULT_METHODS` (`protocol.ts`): `status`, `create`, `unlock`, `unlockWithRecovery`, `resetPasswordWithRecovery`, `lock`, `list`, `audit`, `getSecret`, `getItem`, `getAttachment`, `totp`, `upsert`, `remove`, `markRotated`, `verifyPassword`, `changePassword`, `rotateRecovery`, `exportBackup`, `importBackup`, `importCsv`, `exportPlain`, `destroy`. Nama di luar daftar ditolak.
 - `list` hanya mengembalikan ringkasan (judul, jenis, tag, penanda), bukan secret.
 - Kode galat (`VaultErrorCode`): galat kripto (mis. `wrong_key`, `invalid_format`), galat state, `validation`, `internal`.
 
@@ -62,6 +63,15 @@ Contoh nyata: `resetPasswordWithRecovery` dibuat atomik (buka dengan Recovery Ke
 ## 4. Format data
 
 Header (`meta/header`) memuat `format: "fkvault"`, `version: 1`, `kdf`, `recoverySalt`, `wraps.password`, `wraps.recovery`, `createdAt`, `updatedAt`. `validateHeader()` menolak format asing, versi tak dikenal, dan base64/tanggal tidak valid. Cadangan (`VaultExportFile`) membungkus header + `items` + `tombstones` dengan `kind: "backup"` dan `exportedAt`.
+
+**Lampiran (v0.4.1)** tidak mengubah format atau `VAULT_VERSION`:
+
+- Item menyimpan metadata di `attachments: AttachmentRef[]` (`id`, `name`, `mime`, `size`, `width?`, `height?`, `addedAt`). `toSummary` meneruskan metadata ini; bytenya tidak pernah ada di ringkasan.
+- Byte disimpan di record terpisah `att_<uuid>` dengan payload `{ type: "fk-attachment", v: 1, id, itemId, mime, data(base64) }`, rev selalu 1 (tidak pernah diubah, hanya dibuat atau dihapus).
+- `upsert(draft, added)`: `draft.attachments` = daftar lampiran lama yang dipertahankan (tanpa field ini = pertahankan semua; ref yang tidak dimiliki item diabaikan), `added` = berkas baru. Record item, record lampiran baru, dan tombstone lampiran yang dibuang ditulis dalam satu `putMany`.
+- `remove` ikut men-tombstone lampiran. `importBackup` mendekripsi lampiran dengan kunci cadangan lalu mengenkripsi ulang dengan kunci brankas ini.
+- `listItemRecords()` melewati rentang kunci `att_` saat unlock; `getRecord(id)` membaca satu lampiran. `getAttachment` hanya melayani id yang masih tercantum di salah satu item, dan memeriksa `itemId` di payload.
+- Rendering diputuskan saat simpan: `sniffImageMime` (magic bytes) → gambar; selain itu `sanitizeFileMime` dan tidak pernah dirender. Lihat `isImageAttachment`.
 
 **Mengubah format:** naikkan `VAULT_VERSION`, tambah jalur migrasi di `format.ts`, dan pertahankan kemampuan membaca versi lama. Jangan pernah mengubah makna AAD (`fkv1|id|rev`) tanpa versi baru.
 
@@ -89,6 +99,9 @@ Menambah provider API key: tambahkan pola awalan di `domain/providerDetect.ts` b
 | Audit | 365 hari / 14 hari / 7 hari | `domain/audit.ts` (`DEFAULT_AUDIT`) |
 | Generator | panjang 8–128, default 20 | `domain/generator.ts` |
 | Panjang master password minimum | 10 | `core.ts` (`MIN_MASTER_PASSWORD_LENGTH`) |
+| Ukuran gambar maksimal | 5 MB | `domain/attachments.ts` (`MAX_IMAGE_BYTES`) |
+| Ukuran berkas maksimal | 25 MB | `MAX_FILE_BYTES` |
+| Lampiran per item | 20 | `MAX_ATTACHMENTS_PER_ITEM` |
 
 ## 7. Pengujian
 
