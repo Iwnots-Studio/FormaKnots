@@ -4,7 +4,7 @@ import type { ApiKeyEnvironment, ApiKeyItem, AttachmentRef, ItemDraft, ItemSumma
 
 export type ValidationReason =
   | "required" | "too_long" | "invalid_date" | "rotate_range" | "unknown_kind"
-  | "too_large" | "too_many" | "unsupported_type";
+  | "too_large" | "too_many" | "unsupported_type" | "empty_file";
 
 export class VaultValidationError extends Error {
   constructor(
@@ -119,6 +119,9 @@ export function normalizeDraft(draft: ItemDraft, id: string, now: string, previo
     case "image":
       if (!base.attachments) throw new VaultValidationError("attachments", "Add at least one image.", "required");
       return { ...base, kind: "image" };
+    case "file":
+      if (!base.attachments) throw new VaultValidationError("attachments", "Add at least one file.", "required");
+      return { ...base, kind: "file" };
     default:
       throw new VaultValidationError("kind", "Unknown item type.", "unknown_kind");
   }

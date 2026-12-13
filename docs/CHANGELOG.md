@@ -8,9 +8,13 @@
   - Each image is its own AES-256-GCM record (`att_<uuid>`, per-record HKDF key, AAD bound to id + rev) in the existing `items` store, so `.fkvault` backups and device sync carry it without any format change. Unlock skips image records by key range; an image is decrypted only when its item is opened, shown through a `blob:` URL that is revoked on close or lock.
   - Removing an image from an item, or deleting the item, tombstones the image records in the same transaction. Importing a backup re-encrypts referenced images under this vault's key.
   - "Save a copy" in the image viewer writes the plaintext image through `saveExportedBlob()` (never `addHistoryEntry`) and says that the copy is unencrypted.
+- **Vault documents and files**: attachments are no longer limited to images. Any file (PDF, Office, CSV, archives…) up to 25 MB can be attached to any item, and a new **Document** item type has its own "Documents" tab and "New document" menu entry. Up to 20 attachments per item in total.
+  - Same storage as images: one AES-256-GCM `att_` record per file, decrypted only when the user saves a copy, carried by backups and sync unchanged.
+  - Files are opaque: the app never opens, previews or executes them; the only action is "Save a copy" (through `saveExportedBlob()`, with the unencrypted-copy note). Only bytes sniffed as PNG/JPEG/GIF/WebP/AVIF/BMP are ever rendered; a non-image that claims an image type is stored as `application/octet-stream`. Image items still accept images only.
+  - Empty files are refused.
 
 ### Notes
-- Update every synced device before syncing a vault that has images: an older app version cannot read image records or Image items and fails to open such a vault.
+- Update every synced device before syncing a vault that has images or documents: an older app version cannot read attachment records, Image items or Document items and fails to open such a vault.
 
 ## [0.3.1] - not yet released
 

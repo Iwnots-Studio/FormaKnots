@@ -1,9 +1,9 @@
 import type { TotpConfig } from "../crypto/totp";
 
-export type ItemKind = "login" | "apiKey" | "note" | "image";
+export type ItemKind = "login" | "apiKey" | "note" | "image" | "file";
 export type ApiKeyEnvironment = "dev" | "staging" | "prod";
 
-/** Metadata of one encrypted image. The bytes live in their own record (`id`), see domain/attachments.ts. */
+/** Metadata of one encrypted attachment (image or other file). The bytes live in their own record (`id`), see domain/attachments.ts. */
 export interface AttachmentRef {
   id: string;
   name: string;
@@ -21,7 +21,7 @@ interface BaseItem {
   tags: string[];
   favorite: boolean;
   notes?: string;
-  /** Image attachments (any item kind). */
+  /** Attached images and files (any item kind). */
   attachments?: AttachmentRef[];
   createdAt: string;
   updatedAt: string;
@@ -60,7 +60,12 @@ export interface ImageItem extends BaseItem {
   kind: "image";
 }
 
-export type VaultItem = LoginItem | ApiKeyItem | SecureNoteItem | ImageItem;
+/** "Document" item: a titled set of encrypted files (PDF, contracts, certificates…), plus optional notes. */
+export interface FileItem extends BaseItem {
+  kind: "file";
+}
+
+export type VaultItem = LoginItem | ApiKeyItem | SecureNoteItem | ImageItem | FileItem;
 
 /** Fields that never leave the worker except through an explicit getSecret() call. */
 export type SecretField = "password" | "secret" | "body" | "totp" | "notes";
@@ -89,7 +94,7 @@ export interface ItemSummary {
   scopes?: string[];
   hasTotp?: boolean;
   hasNotes?: boolean;
-  /** Image metadata only (names, sizes); the bytes are fetched one by one with getAttachment(). */
+  /** Attachment metadata only (names, types, sizes); the bytes are fetched one by one with getAttachment(). */
   attachments?: AttachmentRef[];
 }
 
@@ -97,4 +102,5 @@ export type ItemDraft =
   | Omit<LoginItem, "id" | "createdAt" | "updatedAt" | "passwordChangedAt"> & { id?: string }
   | Omit<ApiKeyItem, "id" | "createdAt" | "updatedAt"> & { id?: string }
   | Omit<SecureNoteItem, "id" | "createdAt" | "updatedAt"> & { id?: string }
-  | Omit<ImageItem, "id" | "createdAt" | "updatedAt"> & { id?: string };
+  | Omit<ImageItem, "id" | "createdAt" | "updatedAt"> & { id?: string }
+  | Omit<FileItem, "id" | "createdAt" | "updatedAt"> & { id?: string };

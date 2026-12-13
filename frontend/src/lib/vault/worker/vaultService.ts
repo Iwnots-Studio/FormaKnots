@@ -234,8 +234,8 @@ export function createVaultService(repo: VaultRepository, deps: VaultServiceDeps
     },
 
     /**
-     * Save an item. `added` are new images (stored as their own encrypted records); `draft.attachments` lists the
-     * existing images to keep — the ones left out are deleted in the same transaction.
+     * Save an item. `added` are new files/images (stored as their own encrypted records); `draft.attachments` lists
+     * the existing attachments to keep — the ones left out are deleted in the same transaction.
      */
     async upsert(draft: ItemDraft, added: NewAttachment[] = []): Promise<ItemSummary> {
       const { vk: key } = requireUnlocked();
@@ -245,7 +245,7 @@ export function createVaultService(repo: VaultRepository, deps: VaultServiceDeps
       const prevRefs = prev?.item.attachments ?? [];
       const built = (Array.isArray(added) ? added : []).map((file) => ({
         file,
-        ...buildAttachmentRef(file, `${ATTACHMENT_ID_PREFIX}${newId()}`, ts),
+        ...buildAttachmentRef(file, `${ATTACHMENT_ID_PREFIX}${newId()}`, ts, { imagesOnly: draft.kind === "image" }),
       }));
       const refs = mergeAttachmentRefs(draft.attachments, prevRefs, built.map((b) => b.ref));
       const item = normalizeDraft({ ...draft, attachments: refs }, id, ts, prev?.item);
@@ -274,20 +274,23 @@ export function createVaultService(repo: VaultRepository, deps: VaultServiceDeps
       entries.delete(id);
     },
 
-    /** One decrypted image, on explicit user action (opening the item). Only images an item still lists. */
+    /**
+     * One decrypted attachment, on explicit user action (opening an image, saving a file). Only attachments an
+     * item still lists. The type comes from the item's ref (sniffed for images when stored).
+     */
     async getAttachment(attachmentId: string): Promise<{ name: string; mime: string; bytes: Uint8Array }> {
       const { vk: key } = requireUnlocked();
-      let owner: { itemId: string; name: string } | null = null;
+      let owner: { itemId: string; name: string; mime: string } | null = null;
       for (const e of entries.values()) {
         const ref = e.item.attachments?.find((r) => r.id === attachmentId);
-        if (ref) owner = { itemId: e.item.id, name: ref.name };
+        if (ref) owner = { itemId: e.item.id, name: ref.name, mime: ref.mime };
       }
-      if (!owner) throw new VaultStateError("not_found", "Image not found.");
+      if (!owner) throw new VaultStateError("not_found", "Attachment not found.");
       const rec = await repo.getRecord(attachmentId);
-      if (!rec) throw new VaultStateError("not_found", "Image not found.");
+      if (!rec) throw new VaultStateError("not_found", "Attachment not found.");
       const payload = validateAttachmentPayload(await decryptRecord(key, rec), attachmentId);
-      if (payload.itemId !== owner.itemId) throw new VaultCryptoError("tampered", "The image belongs to another item.");
-      return { name: owner.name, mime: payload.mime, bytes: fromB64(payload.data) };
+      if (payload.itemId !== owner.itemId) throw new VaultCryptoError("tampered", "The attachment belongs to another item.");
+      return { name: owner.name, mime: owner.mime, bytes: fromB64(payload.data) };
     },
 
     async markRotated(id: string): Promise<ItemSummary> {
@@ -422,7 +425,7 @@ export function createVaultService(repo: VaultRepository, deps: VaultServiceDeps
             if (payload.itemId !== item.id) throw new Error("foreign");
             toWrite.push(await encryptRecord(key, ref.id, 1, payload, src.updatedAt));
           } catch {
-            report.warnings.push({ line: index + 1, reason: `image "${ref.name}" is missing or damaged in the backup` });
+            report.warnings.push({ line: index + 1, reason: `attachment "${ref.name}" is missing or damaged in the backup` });
           }
         }
         const keep = new Set((item.attachments ?? []).map((r) => r.id));

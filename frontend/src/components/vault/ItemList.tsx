@@ -1,10 +1,10 @@
 "use client";
 
-import { AlertTriangle, Globe, ImageIcon, KeyRound, Paperclip, Star, StickyNote } from "lucide-react";
+import { AlertTriangle, FileText, Globe, ImageIcon, KeyRound, Paperclip, Star, StickyNote } from "lucide-react";
 import type { ItemKind, ItemSummary } from "@/lib/vault/domain/types";
 import { useVaultCopy } from "./ui";
 
-export const KIND_ICON: Record<ItemKind, typeof Globe> = { login: Globe, apiKey: KeyRound, note: StickyNote, image: ImageIcon };
+export const KIND_ICON: Record<ItemKind, typeof Globe> = { login: Globe, apiKey: KeyRound, note: StickyNote, image: ImageIcon, file: FileText };
 
 export const ENV_BADGE: Record<string, string> = {
   prod: "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-300",
@@ -53,12 +53,14 @@ export function ItemList({
                   {it.favorite && <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" aria-label={c.favorite} />}
                 </span>
                 <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
-                  {it.subtitle || (it.kind === "image" && it.attachments ? c.imageCount(it.attachments.length) : "")}
+                  {it.subtitle ||
+                    (it.attachments && it.kind === "image" ? c.imageCount(it.attachments.length) : "") ||
+                    (it.attachments && it.kind === "file" ? c.fileCount(it.attachments.length) : "")}
                   {it.secretHint && <span className="font-mono"> ····{it.secretHint}</span>}
                 </span>
               </span>
-              {it.kind !== "image" && it.attachments && (
-                <span className="inline-flex shrink-0 items-center gap-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400" aria-label={c.imageCount(it.attachments.length)}>
+              {it.kind !== "image" && it.kind !== "file" && it.attachments && (
+                <span className="inline-flex shrink-0 items-center gap-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400" aria-label={c.attachmentCount(it.attachments.length)}>
                   <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
                   {it.attachments.length}
                 </span>

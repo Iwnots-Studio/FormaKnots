@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ChevronLeft, Globe, ImageIcon, KeyRound, Lock, Plus, Search, Settings2, StickyNote, Timer } from "lucide-react";
+import { AlertTriangle, ChevronLeft, FileText, Globe, ImageIcon, KeyRound, Lock, Plus, Search, Settings2, StickyNote, Timer } from "lucide-react";
 import { useVaultSession } from "@/lib/vault/VaultSessionContext";
 import type { ItemKind } from "@/lib/vault/domain/types";
 import { ItemDetail } from "./ItemDetail";
@@ -51,7 +51,7 @@ export function VaultWorkspace() {
     return summaries.filter((s) => {
       if (filter === "favorite" && !s.favorite) return false;
       if (filter === "attention" && !attentionIds.has(s.id)) return false;
-      if ((filter === "login" || filter === "apiKey" || filter === "note" || filter === "image") && s.kind !== filter) return false;
+      if ((filter === "login" || filter === "apiKey" || filter === "note" || filter === "image" || filter === "file") && s.kind !== filter) return false;
       if (!q) return true;
       const imageNames = (s.attachments ?? []).map((a) => a.name);
       return [s.title, s.subtitle, s.provider, s.project, s.envVarName, ...(s.urls ?? []), ...s.tags, ...imageNames]
@@ -69,6 +69,7 @@ export function VaultWorkspace() {
     ["apiKey", c.apiKeys, summaries.filter((s) => s.kind === "apiKey").length],
     ["note", c.notes, summaries.filter((s) => s.kind === "note").length],
     ["image", c.images, summaries.filter((s) => s.kind === "image").length],
+    ["file", c.documents, summaries.filter((s) => s.kind === "file").length],
     ["favorite", c.favorites, summaries.filter((s) => s.favorite).length],
     ["attention", c.attention, attentionIds.size],
   ];
@@ -89,7 +90,7 @@ export function VaultWorkspace() {
           </button>
           {addOpen && (
             <div role="menu" className="absolute left-0 top-full z-20 mt-1 flex w-56 flex-col rounded-xl border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
-              {([["login", c.addLogin, Globe], ["apiKey", c.addApiKey, KeyRound], ["note", c.addNote, StickyNote], ["image", c.addImage, ImageIcon]] as const).map(
+              {([["login", c.addLogin, Globe], ["apiKey", c.addApiKey, KeyRound], ["note", c.addNote, StickyNote], ["image", c.addImage, ImageIcon], ["file", c.addDocument, FileText]] as const).map(
                 ([kind, label, Icon]) => (
                   <button key={kind} role="menuitem" type="button" onClick={() => startNew(kind)} className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg px-3 text-left text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
                     <Icon className="h-4 w-4 text-slate-500" aria-hidden="true" />

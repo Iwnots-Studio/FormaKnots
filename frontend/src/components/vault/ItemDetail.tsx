@@ -214,6 +214,7 @@ export function ItemDetail({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const Icon = KIND_ICON[item.kind];
+  const attachmentsFirst = item.kind === "image" || item.kind === "file";
 
   return (
     <article className="flex flex-col gap-4">
@@ -248,9 +249,9 @@ export function ItemDetail({
         </ul>
       )}
 
-      {item.kind === "image" && <AttachmentGallery attachments={item.attachments ?? []} />}
+      {attachmentsFirst && <AttachmentGallery attachments={item.attachments ?? []} />}
 
-      {(item.kind !== "image" || item.hasNotes || item.tags.length > 0) && (
+      {(!attachmentsFirst || item.hasNotes || item.tags.length > 0) && (
         <dl className="rounded-xl border border-slate-200 px-4 dark:border-slate-800">
           {item.kind === "login" && (
             <>
@@ -318,7 +319,7 @@ export function ItemDetail({
         </dl>
       )}
 
-      {item.kind !== "image" && item.attachments && <AttachmentGallery attachments={item.attachments} />}
+      {!attachmentsFirst && item.attachments && <AttachmentGallery attachments={item.attachments} />}
 
       <ErrorText message={error} />
 

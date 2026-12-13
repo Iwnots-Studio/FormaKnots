@@ -1,23 +1,31 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { ImagePlus, X } from "lucide-react";
+import { ImagePlus, Paperclip, X } from "lucide-react";
 import {
   ACCEPTED_IMAGE_TYPES,
-  MAX_ATTACHMENT_BYTES,
+  isImageAttachment,
   MAX_ATTACHMENTS_PER_ITEM,
+  MAX_FILE_BYTES,
+  MAX_IMAGE_BYTES,
   sniffImageMime,
   type NewAttachment,
 } from "@/lib/vault/domain/attachments";
 import type { AttachmentRef } from "@/lib/vault/domain/types";
 import { btn, ErrorText, useVaultCopy } from "../ui";
 import { attachmentTileClass, StoredThumb } from "./AttachmentGallery";
+import { FileTile } from "./AttachmentFileList";
 
-const MB = Math.round(MAX_ATTACHMENT_BYTES / 1_048_576);
+const IMAGE_MB = Math.round(MAX_IMAGE_BYTES / 1_048_576);
+const FILE_MB = Math.round(MAX_FILE_BYTES / 1_048_576);
 
-interface PendingImage extends NewAttachment {
+/** "images": Image items (gallery only). "any": every other item, documents and images alike. */
+export type PickerMode = "images" | "any";
+
+interface PendingFile extends NewAttachment {
   key: string;
-  previewUrl: string;
+  /** Only for sniffed images; other files are never rendered. */
+  previewUrl?: string;
 }
 
 async function readDimensions(blob: Blob): Promise<{ width?: number; height?: number }> {
@@ -31,9 +39,9 @@ async function readDimensions(blob: Blob): Promise<{ width?: number; height?: nu
   }
 }
 
-/** Newly picked images, held only in memory until the item is saved. Preview URLs are revoked on removal/unmount. */
-export function usePendingImages() {
-  const [pending, setPending] = useState<PendingImage[]>([]);
+/** Newly picked files, held only in memory until the item is saved. Preview URLs are revoked on removal/unmount. */
+export function usePendingFiles() {
+  const [pending, setPending] = useState<PendingFile[]>([]);
   const [error, setError] = useState<string | null>(null);
   const live = useRef(new Set<string>());
 
@@ -45,7 +53,8 @@ export function usePendingImages() {
     };
   }, []);
 
-  const drop = (p: PendingImage) => {
+  const drop = (p: PendingFile) => {
+    if (!p.previewUrl) return;
     URL.revokeObjectURL(p.previewUrl);
     live.current.delete(p.previewUrl);
   };
@@ -70,64 +79,84 @@ export function usePendingImages() {
     remove,
     clear,
     /** Payload for upsert(): bytes + metadata, no preview URLs. */
-    toUpload: (): NewAttachment[] => pending.map(({ name, bytes, width, height }) => ({ name, bytes, width, height })),
+    toUpload: (): NewAttachment[] =>
+      pending.map(({ name, bytes, mime, width, height }) => ({ name, bytes, mime, width, height })),
   };
 }
 
-type PendingImages = ReturnType<typeof usePendingImages>;
+type PendingFiles = ReturnType<typeof usePendingFiles>;
 
 export function AttachmentPicker({
+  mode,
   kept,
   onRemoveKept,
-  images,
+  files,
 }: {
+  mode: PickerMode;
   kept: AttachmentRef[];
   onRemoveKept: (id: string) => void;
-  images: PendingImages;
+  files: PendingFiles;
 }) {
   const c = useVaultCopy();
   const inputId = useId();
   const [dragging, setDragging] = useState(false);
-  const total = kept.length + images.pending.length;
-  const { setPending, setError, live } = images;
+  const total = kept.length + files.pending.length;
+  const full = total >= MAX_ATTACHMENTS_PER_ITEM;
+  const imagesOnly = mode === "images";
+  const { setPending, setError, live } = files;
 
   const addFiles = useCallback(
-    async (files: File[]) => {
+    async (picked: File[]) => {
       setError(null);
       const errors: string[] = [];
-      const added: PendingImage[] = [];
+      const added: PendingFile[] = [];
       let room = MAX_ATTACHMENTS_PER_ITEM - total;
-      for (const file of files) {
+      for (const file of picked) {
         if (room <= 0) {
-          errors.push(c.tooManyImages(MAX_ATTACHMENTS_PER_ITEM));
+          errors.push(c.tooManyFiles(MAX_ATTACHMENTS_PER_ITEM));
           break;
         }
-        if (file.size > MAX_ATTACHMENT_BYTES) {
-          errors.push(c.imageTooLarge(file.name, MB));
+        if (file.size === 0) {
+          errors.push(c.emptyFile(file.name));
+          continue;
+        }
+        if (file.size > (imagesOnly ? MAX_IMAGE_BYTES : MAX_FILE_BYTES)) {
+          errors.push(c.fileTooLarge(file.name, imagesOnly ? IMAGE_MB : FILE_MB));
           continue;
         }
         const bytes = new Uint8Array(await file.arrayBuffer());
-        const mime = sniffImageMime(bytes);
-        if (!mime) {
+        const image = sniffImageMime(bytes);
+        if (!image && imagesOnly) {
           errors.push(c.imageUnsupported(file.name));
           continue;
         }
-        const blob = new Blob([bytes], { type: mime });
-        const previewUrl = URL.createObjectURL(blob);
-        live.current.add(previewUrl);
-        added.push({ key: crypto.randomUUID(), name: file.name, bytes, previewUrl, ...(await readDimensions(blob)) });
+        if (image && bytes.length > MAX_IMAGE_BYTES) {
+          errors.push(c.imageTooLarge(file.name, IMAGE_MB));
+          continue;
+        }
+        const entry: PendingFile = { key: crypto.randomUUID(), name: file.name, bytes, mime: image ?? file.type };
+        if (image) {
+          const blob = new Blob([bytes], { type: image });
+          entry.previewUrl = URL.createObjectURL(blob);
+          live.current.add(entry.previewUrl);
+          Object.assign(entry, await readDimensions(blob));
+        }
+        added.push(entry);
         room -= 1;
       }
       if (added.length) setPending((list) => [...list, ...added]);
       if (errors.length) setError(errors.join(" "));
     },
-    [c, total, setPending, setError, live]
+    [c, total, imagesOnly, setPending, setError, live]
   );
+
+  const PickIcon = imagesOnly ? ImagePlus : Paperclip;
 
   return (
     <div className="flex flex-col gap-2">
       <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-        {c.attachmentsLabel} <span className="font-mono font-medium text-slate-500">({total}/{MAX_ATTACHMENTS_PER_ITEM})</span>
+        {imagesOnly ? c.attachmentsLabel : c.filesLabel}{" "}
+        <span className="font-mono font-medium text-slate-500">({total}/{MAX_ATTACHMENTS_PER_ITEM})</span>
       </span>
 
       {total > 0 && (
@@ -135,18 +164,22 @@ export function AttachmentPicker({
           {kept.map((a) => (
             <li key={a.id} className="relative">
               <div className={attachmentTileClass}>
-                <StoredThumb attachment={a} />
+                {isImageAttachment(a) ? <StoredThumb attachment={a} /> : <FileTile name={a.name} size={a.size} />}
               </div>
-              <RemoveButton label={c.removeImage(a.name)} onClick={() => onRemoveKept(a.id)} />
+              <RemoveButton label={c.removeFile(a.name)} onClick={() => onRemoveKept(a.id)} />
             </li>
           ))}
-          {images.pending.map((p) => (
+          {files.pending.map((p) => (
             <li key={p.key} className="relative">
               <div className={attachmentTileClass}>
-                {/* eslint-disable-next-line @next/next/no-img-element -- local blob: preview */}
-                <img src={p.previewUrl} alt={p.name} className="h-full w-full object-cover" />
+                {p.previewUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- local blob: preview
+                  <img src={p.previewUrl} alt={p.name} className="h-full w-full object-cover" />
+                ) : (
+                  <FileTile name={p.name} size={p.bytes.length} />
+                )}
               </div>
-              <RemoveButton label={c.removeImage(p.name)} onClick={() => images.remove(p.key)} />
+              <RemoveButton label={c.removeFile(p.name)} onClick={() => files.remove(p.key)} />
             </li>
           ))}
         </ul>
@@ -169,27 +202,33 @@ export function AttachmentPicker({
             : "border-slate-300 dark:border-slate-700"
         }`}
       >
-        <p className="hidden text-sm text-slate-600 sm:block dark:text-slate-300">{c.dropImages}</p>
-        <label htmlFor={inputId} className={`${btn.secondary} ${total >= MAX_ATTACHMENTS_PER_ITEM ? "pointer-events-none opacity-60" : ""}`}>
-          <ImagePlus className="h-4 w-4" aria-hidden="true" />
-          {c.pickImages}
+        <p className="hidden text-sm text-slate-600 sm:block dark:text-slate-300">
+          {imagesOnly ? c.dropImages : c.dropFiles}
+        </p>
+        <label htmlFor={inputId} className={`${btn.secondary} ${full ? "pointer-events-none opacity-60" : ""}`}>
+          <PickIcon className="h-4 w-4" aria-hidden="true" />
+          {imagesOnly ? c.pickImages : c.pickFiles}
         </label>
         <input
           id={inputId}
           type="file"
-          accept={ACCEPTED_IMAGE_TYPES.join(",")}
+          accept={imagesOnly ? ACCEPTED_IMAGE_TYPES.join(",") : undefined}
           multiple
-          disabled={total >= MAX_ATTACHMENTS_PER_ITEM}
+          disabled={full}
           className="sr-only"
           onChange={(e) => {
-            const files = Array.from(e.target.files ?? []);
+            const picked = Array.from(e.target.files ?? []);
             e.target.value = ""; // allow picking the same file again after removing it
-            void addFiles(files);
+            void addFiles(picked);
           }}
         />
-        <p className="text-xs text-slate-500 dark:text-slate-400">{c.attachmentsHint(MAX_ATTACHMENTS_PER_ITEM, MB)}</p>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          {imagesOnly
+            ? c.attachmentsHint(MAX_ATTACHMENTS_PER_ITEM, IMAGE_MB)
+            : c.filesHint(MAX_ATTACHMENTS_PER_ITEM, IMAGE_MB, FILE_MB)}
+        </p>
       </div>
-      <ErrorText message={images.error} />
+      <ErrorText message={files.error} />
     </div>
   );
 }

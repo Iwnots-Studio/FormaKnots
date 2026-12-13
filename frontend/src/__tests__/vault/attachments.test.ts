@@ -5,10 +5,13 @@ import { IdbVaultRepository } from "@/lib/vault/idbVaultRepository";
 import { createVaultService } from "@/lib/vault/worker/vaultService";
 import { randomBytes, toB64, fromB64, utf8 } from "@/lib/vault/crypto/bytes";
 import {
-  MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENTS_PER_ITEM,
+  MAX_FILE_BYTES,
+  MAX_IMAGE_BYTES,
+  isImageAttachment,
   mergeAttachmentRefs,
   sanitizeAttachmentName,
+  sanitizeFileMime,
   sniffImageMime,
 } from "@/lib/vault/domain/attachments";
 
@@ -40,6 +43,8 @@ async function dumpDb(dbName: string): Promise<string> {
 
 const note = (title: string) => ({ kind: "note" as const, title, body: "b", tags: [] as string[], favorite: false });
 const image = (title: string) => ({ kind: "image" as const, title, tags: [] as string[], favorite: false });
+const doc = (title: string) => ({ kind: "file" as const, title, tags: [] as string[], favorite: false });
+const PDF = utf8(`%PDF-1.7 ${MARKER} %%EOF`);
 
 describe("image sniffing", () => {
   const head = (...b: number[]) => new Uint8Array([...b, ...new Array(12).fill(0)]);
@@ -61,7 +66,18 @@ describe("image sniffing", () => {
   it("strips paths and control characters from names", () => {
     expect(sanitizeAttachmentName("C:\\Users\\me\\ktp.jpg")).toBe("ktp.jpg");
     expect(sanitizeAttachmentName("../../a\u0000b.png")).toBe("ab.png");
-    expect(sanitizeAttachmentName("")).toBe("image");
+    expect(sanitizeAttachmentName("")).toBe("file");
+  });
+
+  it("keeps a sane file type, but never lets a non-image claim a renderable image type", () => {
+    expect(sanitizeFileMime("application/pdf")).toBe("application/pdf");
+    expect(sanitizeFileMime("Application/VND.openxmlformats-officedocument.wordprocessingml.document"))
+      .toBe("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    expect(sanitizeFileMime("image/png")).toBe("application/octet-stream");
+    expect(sanitizeFileMime("text/html; charset=utf-8")).toBe("application/octet-stream");
+    expect(sanitizeFileMime("")).toBe("application/octet-stream");
+    expect(isImageAttachment({ mime: "image/svg+xml" })).toBe(false);
+    expect(isImageAttachment({ mime: "image/png" })).toBe(true);
   });
 
   it("keeps every previous ref when the draft has no attachments field, and never invents refs", () => {
@@ -110,13 +126,16 @@ describe("vault image attachments", () => {
     await expect(svc.upsert(image("Empty"))).rejects.toMatchObject({ field: "attachments", reason: "required" });
   });
 
-  it("rejects oversized, unsupported and too many images", async () => {
+  it("rejects oversized, empty, non-image-in-image-item and too many attachments", async () => {
     const { svc } = setup();
     await svc.create(PW);
-    const big = new Uint8Array(MAX_ATTACHMENT_BYTES + 1);
+    const big = new Uint8Array(MAX_IMAGE_BYTES + 1);
     big.set(png().subarray(0, 8));
-    await expect(svc.upsert(note("Big"), [{ name: "big.png", bytes: big }])).rejects.toMatchObject({ reason: "too_large" });
-    await expect(svc.upsert(note("Svg"), [{ name: "x.svg", bytes: utf8("<svg/>") }])).rejects.toMatchObject({ reason: "unsupported_type" });
+    await expect(svc.upsert(note("Big"), [{ name: "big.png", bytes: big }])).rejects.toMatchObject({ reason: "too_large", limit: MAX_IMAGE_BYTES });
+    const hugeDoc = new Uint8Array(MAX_FILE_BYTES + 1);
+    await expect(svc.upsert(doc("Huge"), [{ name: "huge.pdf", bytes: hugeDoc }])).rejects.toMatchObject({ reason: "too_large", limit: MAX_FILE_BYTES });
+    await expect(svc.upsert(note("Empty"), [{ name: "e.txt", bytes: new Uint8Array(0) }])).rejects.toMatchObject({ reason: "empty_file" });
+    await expect(svc.upsert(image("Svg"), [{ name: "x.svg", bytes: utf8("<svg/>") }])).rejects.toMatchObject({ reason: "unsupported_type" });
     const many = Array.from({ length: MAX_ATTACHMENTS_PER_ITEM + 1 }, (_, i) => ({ name: `${i}.png`, bytes: png() }));
     await expect(svc.upsert(note("Many"), many)).rejects.toMatchObject({ reason: "too_many" });
     expect(svc.list()).toEqual([]);
@@ -170,6 +189,38 @@ describe("vault image attachments", () => {
 
     // Re-importing the same backup changes nothing.
     expect(await dst.svc.importBackup(backup, PW)).toMatchObject({ added: 0, updated: 0 });
+  });
+
+  it("stores documents of any type encrypted, as opaque files, on document and other items", async () => {
+    const { svc, dbName } = setup();
+    await svc.create(PW);
+    await expect(svc.upsert(doc("Empty doc"))).rejects.toMatchObject({ field: "attachments", reason: "required" });
+    const s = await svc.upsert(doc("Contract"), [
+      { name: "contract.pdf", bytes: PDF, mime: "application/pdf" },
+      { name: "fake.png", bytes: utf8("not really a png " + MARKER), mime: "image/png" },
+      { name: "x.svg", bytes: utf8("<svg/>"), mime: "image/svg+xml" },
+    ]);
+    expect(s.attachments?.map((a) => [a.name, a.mime])).toEqual([
+      ["contract.pdf", "application/pdf"],
+      ["fake.png", "application/octet-stream"],
+      ["x.svg", "image/svg+xml"],
+    ]);
+    expect(s.attachments!.some(isImageAttachment)).toBe(false);
+    expect(s.attachments![0]).not.toHaveProperty("width");
+
+    const raw = await dumpDb(dbName);
+    expect(raw).not.toContain(MARKER);
+    expect(raw).not.toContain("contract.pdf");
+
+    const got = await svc.getAttachment(s.attachments![0].id);
+    expect(got).toMatchObject({ name: "contract.pdf", mime: "application/pdf" });
+    expect(Array.from(got.bytes)).toEqual(Array.from(PDF));
+
+    const login = await svc.upsert(
+      { kind: "login", title: "Bank", username: "u", password: "p", urls: [], tags: [], favorite: false },
+      [{ name: "codes.txt", bytes: utf8("backup codes"), mime: "text/plain" }, { name: "qr.png", bytes: png() }]
+    );
+    expect(login.attachments?.map((a) => a.mime)).toEqual(["text/plain", "image/png"]);
   });
 
   it("base64 helpers round-trip large buffers", () => {

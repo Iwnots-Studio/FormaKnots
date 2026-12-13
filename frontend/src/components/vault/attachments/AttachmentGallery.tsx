@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { ImageOff } from "lucide-react";
+import { isImageAttachment } from "@/lib/vault/domain/attachments";
 import type { AttachmentRef } from "@/lib/vault/domain/types";
 import { Spinner, useVaultCopy } from "../ui";
+import { AttachmentFileList } from "./AttachmentFileList";
 import { AttachmentViewer } from "./AttachmentViewer";
 import { useAttachmentUrl } from "./useAttachmentUrl";
 
@@ -22,18 +24,18 @@ export function StoredThumb({ attachment }: { attachment: AttachmentRef }) {
   return <Spinner />;
 }
 
-/** Read-only image grid for an item; a tap opens the full-size viewer. */
-export function AttachmentGallery({ attachments }: { attachments: AttachmentRef[] }) {
+/** Read-only image grid; a tap opens the full-size viewer. */
+function ImageGrid({ images }: { images: AttachmentRef[] }) {
   const c = useVaultCopy();
   const [open, setOpen] = useState<number | null>(null);
-  if (attachments.length === 0) return null;
+  if (images.length === 0) return null;
   return (
     <section aria-label={c.attachmentsLabel} className="flex flex-col gap-2">
       <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-        {c.attachmentsLabel} <span className="font-mono">({attachments.length})</span>
+        {c.attachmentsLabel} <span className="font-mono">({images.length})</span>
       </h3>
       <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-        {attachments.map((a, i) => (
+        {images.map((a, i) => (
           <li key={a.id}>
             <button type="button" onClick={() => setOpen(i)} aria-label={c.openImage(a.name)} className={tile}>
               <StoredThumb attachment={a} />
@@ -42,9 +44,21 @@ export function AttachmentGallery({ attachments }: { attachments: AttachmentRef[
         ))}
       </ul>
       {open !== null && (
-        <AttachmentViewer attachments={attachments} index={open} onIndexChange={setOpen} onClose={() => setOpen(null)} />
+        <AttachmentViewer attachments={images} index={open} onIndexChange={setOpen} onClose={() => setOpen(null)} />
       )}
     </section>
+  );
+}
+
+/** An item's attachments: renderable images as a gallery, every other file as a save-only list. */
+export function AttachmentGallery({ attachments }: { attachments: AttachmentRef[] }) {
+  const images = attachments.filter(isImageAttachment);
+  const files = attachments.filter((a) => !isImageAttachment(a));
+  return (
+    <>
+      <ImageGrid images={images} />
+      <AttachmentFileList files={files} />
+    </>
   );
 }
 
