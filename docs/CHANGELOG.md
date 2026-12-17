@@ -2,7 +2,23 @@
 
 ## [Unreleased]
 
-## [0.4.1] - not yet released
+## [0.4.2] - 2026-12-17
+
+Release notes: [`releases/v0.4.2.md`](./releases/v0.4.2.md). All package versions aligned at 0.4.2 (web, desktop, mobile, backend); Android `versionCode` 7.
+
+### Added
+- **PDF Studio: edit existing text.** A new **Edit Text** tool outlines every line of original text on the page; click one to change its words, size, text colour or background colour, then export as usual.
+  - Runs in the browser. pdf.js reads the text lines (upright text only; rotated text is skipped), and pdf-lib bakes the edits into the source PDF before reorder, rotation, annotations and redactions are applied, so every Studio export path (local and worker) gets them.
+  - Text and background colours are sampled from the rendered page; the font is matched to the closest standard PDF font (Helvetica, Times or Courier, with bold/italic).
+  - The old text is covered, not removed from the file. The panel says so and points to Permanent Redact for removal. Characters the standard fonts cannot draw (outside WinAnsi) are listed before export and dropped.
+  - Scanned PDFs without a text layer show a hint to run OCR first.
+
+### Fixed
+- **PDF to Word keeps the layout of form-like pages.** Pages such as a report-card (rapor) signature page, with a two-column "label : value" header, a date line and signature blocks, no longer come out scrambled: right-column text stays in the right column, a date line stays whole, each underlined name stays above its NIP line, and no stray `|` characters appear.
+  - The worker now checks each page. Sparse pages built from positioned text (several lines split into columns, little running prose, no table grid, no large or inline images) are written by a new layout writer: one paragraph per visual line, each text piece on a tab stop at its exact position, exact line heights, underlines and horizontal rules kept, and small images such as stamps or signature scans placed behind the text at their position. The result is still plain, editable Word text.
+  - Other pages (prose, bordered tables, scans) still go through pdf2docx, and a PDF that mixes both kinds gets both in one DOCX.
+
+## [0.4.1] - 2026-12-13
 
 Release notes: [`releases/v0.4.1.md`](./releases/v0.4.1.md). All package versions aligned at 0.4.1 (web, desktop, mobile, backend); Android `versionCode` 6. Vault docs updated ([`vault/`](./vault/README.md)).
 
