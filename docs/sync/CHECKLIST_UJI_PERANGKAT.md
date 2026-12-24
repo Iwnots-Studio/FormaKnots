@@ -16,7 +16,7 @@ Peralatan: 1 PC Windows 10/11 dengan FormaKnot terpasang, 1 HP Android dengan Fo
 | :-: | :--- | :--- | :-: |
 | B1 | PC host (tanpa menyalakan kamera), HP join; izinkan kamera di HP; HP memindai QR langkah 1 | HP menampilkan balasan langkah 2 (kode ±120 karakter); PC tidak meminta kamera | [ ] |
 | B2 | Salin kode balasan di HP, tempel di PC lalu **Pakai kode ini** (tanpa webcam) | Kedua layar menampilkan 6 digit yang sama; ini membuktikan mDNS dari PC terselesaikan di LAN | [ ] |
-| B2b | Ulangi B2 tetapi tunggu 2-3 menit sebelum menempel balasan | Tetap tersambung (jendela 10 menit); setelah 10 menit muncul pesan kedaluwarsa | [ ] |
+| B2b | Ulangi B2 tetapi tunggu 2-3 menit sebelum menempel balasan | Tetap tersambung (jendela 30 menit); setelah 30 menit muncul pesan kedaluwarsa | [ ] |
 | B2c | Di PC tekan **Nyalakan kamera** pada laptop dengan 2 kamera | Daftar **Kamera** muncul, berganti kamera tanpa menutup halaman | [ ] |
 | B3 | Kebalikan: HP host, PC join | Sama seperti B1–B2 | [ ] |
 | B4 | Tolak izin kamera di HP, gunakan tempel kode | Alur tetap bisa diselesaikan, atau pesan jelas bila koneksi gagal | [ ] |

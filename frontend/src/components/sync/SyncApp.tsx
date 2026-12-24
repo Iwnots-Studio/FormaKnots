@@ -8,6 +8,7 @@ import { getPlatformKind } from "@/lib/platform/runtime";
 import { syncCopy } from "@/lib/sync/copy";
 import { randomBytes } from "@/lib/vault/crypto/bytes";
 import { availableDomains, runPairedSync, secureLink, type SecuredLink } from "@/lib/sync/session";
+import { deriveSalt, SECRET_BYTES } from "@/lib/sync/pairingKeys";
 import { decodeAnswer, decodeOffer, encodeAnswer, encodeOffer } from "@/lib/sync/signaling";
 import { createHost, createJoiner, isWebRtcAvailable, type PeerHandle } from "@/lib/sync/webrtc";
 import { SyncError, type SyncDomain, type SyncReport } from "@/lib/sync/types";
@@ -28,8 +29,8 @@ type Stage =
   | "syncing"
   | "done";
 
-const HOST_SCAN_PREFIXES = ["FK4.", "FK2."] as const; // the host reads the reply code
-const JOIN_SCAN_PREFIXES = ["FK3.", "FK1."] as const; // the joiner reads the first code
+const HOST_SCAN_PREFIXES = ["FK6.", "FK2."] as const; // the host reads the reply code
+const JOIN_SCAN_PREFIXES = ["FK5.", "FK1."] as const; // the joiner reads the first code
 
 const BTN = "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60";
 const PRIMARY = `${BTN} bg-blue-600 text-white hover:bg-blue-700 focus-visible:outline-blue-600`;
@@ -159,10 +160,10 @@ export function SyncApp() {
         if (phoneLike) void enableCamera(); // phones scan by default; laptops start with the paste box and a camera button
         return;
       }
-      const secret = randomBytes(32);
-      const salt = randomBytes(16);
-      const host = await createHost();
-      const offer = await encodeOffer(host.offerSdp, secret, salt);
+      const secret = randomBytes(SECRET_BYTES);
+      const salt = await deriveSalt(secret);
+      const host = await createHost(secret);
+      const offer = await encodeOffer(host.offerSdp, secret);
       if (attempt !== runRef.current) return host.peer.close();
       secretRef.current = secret;
       saltRef.current = salt;
@@ -185,10 +186,11 @@ export function SyncApp() {
       const offer = await decodeOffer(text);
       secretRef.current = offer.secret;
       saltRef.current = offer.salt;
-      const joiner = await createJoiner(offer.sdp);
+      // A v0.3.0 host (FK1 code) can only read the original reply format, so answer it the old way.
+      const joiner = await createJoiner(offer.sdp, offer.legacy ? null : offer.secret);
       if (attempt !== runRef.current) return joiner.peer.close();
       peerRef.current = joiner.peer;
-      setCode(await encodeAnswer(joiner.answerSdp, offer.secret));
+      setCode(await encodeAnswer(joiner.answerSdp, offer.secret, { legacy: offer.legacy }));
       setStage("joinAnswer");
       joiner.peer.opened.then((raw) => connected(raw, "joiner", attempt)).catch((e) => attempt === runRef.current && fail(e));
     } catch (e) {

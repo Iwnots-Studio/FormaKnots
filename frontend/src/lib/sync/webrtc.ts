@@ -1,3 +1,4 @@
+import { hasIceCredentials, iceCredentials, withIceCredentials, type IceCredentials } from "./pairingKeys";
 import { SyncError, type Transport } from "./types";
 
 /**
@@ -8,10 +9,11 @@ import { SyncError, type Transport } from "./types";
 const GATHER_TIMEOUT_MS = 5_000;
 /**
  * How long a pairing code stays usable. The timer covers the whole manual exchange (scan, read the reply, type or
- * scan it back), not just the network handshake, so it must be generous. A genuinely unreachable peer fails much
- * sooner through the ICE "failed" state below.
+ * scan it back), not just the network handshake, so it must be generous: on a phone the user leaves the page to
+ * copy or send a code, and all of that time counts. A genuinely unreachable peer fails much sooner through the
+ * ICE "failed" state below.
  */
-export const PAIRING_WINDOW_MS = 10 * 60_000;
+export const PAIRING_WINDOW_MS = 30 * 60_000;
 const HIGH_WATER = 1 << 20;
 
 export interface PeerHandle {
@@ -116,37 +118,82 @@ export function openedPromise(pc: RTCPeerConnection, getChannel: () => Promise<R
   });
 }
 
-/** Host: creates the offer SDP. Call `acceptAnswer` once the joiner's reply code is available. */
-export async function createHost(): Promise<{ offerSdp: string; acceptAnswer(sdp: string): Promise<void>; peer: PeerHandle }> {
-  const pc = newConnection();
-  const ch = pc.createDataChannel("fk-sync", { ordered: true });
-  await pc.setLocalDescription(await pc.createOffer());
+/**
+ * Applies our derived ICE credentials to a freshly created description. Some stacks reject or silently ignore
+ * a modified description, so success is only reported when the browser really kept the credentials.
+ */
+async function setLocalWithCredentials(pc: RTCPeerConnection, desc: RTCSessionDescriptionInit, creds: IceCredentials): Promise<boolean> {
+  if (!desc.sdp) return false;
+  try {
+    await pc.setLocalDescription({ type: desc.type, sdp: withIceCredentials(desc.sdp, creds) });
+  } catch {
+    return false;
+  }
+  return hasIceCredentials(pc.localDescription?.sdp, creds);
+}
+
+/**
+ * Host: creates the offer SDP. Its ICE credentials are derived from `secret` when the browser allows it, which lets
+ * the pairing code leave them out. Call `acceptAnswer` once the joiner's reply code is available.
+ */
+export async function createHost(secret: Uint8Array): Promise<{ offerSdp: string; acceptAnswer(sdp: string): Promise<void>; peer: PeerHandle }> {
+  const creds = await iceCredentials(secret, "host");
+  let pc = newConnection();
+  let ch = pc.createDataChannel("fk-sync", { ordered: true });
+  if (!(await setLocalWithCredentials(pc, await pc.createOffer(), creds))) {
+    // The browser did not take our credentials: start over with its own, which then travel inside the code.
+    pc.close();
+    pc = newConnection();
+    ch = pc.createDataChannel("fk-sync", { ordered: true });
+    await pc.setLocalDescription(await pc.createOffer());
+  }
   await gather(pc);
   const offerSdp = pc.localDescription?.sdp;
   if (!offerSdp) throw new SyncError("closed", "Could not prepare a pairing code.");
-  const opened = openedPromise(pc, async () => ch);
+  const live = pc;
+  const channel = ch;
+  const opened = openedPromise(live, async () => channel);
   opened.catch(() => undefined);
   return {
     offerSdp,
     async acceptAnswer(sdp) {
-      await pc.setRemoteDescription({ type: "answer", sdp });
+      await live.setRemoteDescription({ type: "answer", sdp });
     },
-    peer: { opened, close: () => pc.close() },
+    peer: { opened, close: () => live.close() },
   };
 }
 
-/** Joiner: consumes the host's offer and returns the answer SDP. */
-export async function createJoiner(offerSdp: string): Promise<{ answerSdp: string; peer: PeerHandle }> {
-  const pc = newConnection();
-  const chPromise = new Promise<RTCDataChannel>((resolve) => {
+/**
+ * Joiner: consumes the host's offer and returns the answer SDP. Pass `secret` to derive our ICE credentials
+ * (shorter reply code), or `null` when answering an older device that cannot read the short form.
+ */
+export async function createJoiner(offerSdp: string, secret: Uint8Array | null): Promise<{ answerSdp: string; peer: PeerHandle }> {
+  let pc = newConnection();
+  let chPromise = new Promise<RTCDataChannel>((resolve) => {
     pc.ondatachannel = (ev) => resolve(ev.channel);
   });
   await pc.setRemoteDescription({ type: "offer", sdp: offerSdp });
-  await pc.setLocalDescription(await pc.createAnswer());
+  const answer = await pc.createAnswer();
+  const creds = secret ? await iceCredentials(secret, "joiner") : null;
+  if (!creds || !(await setLocalWithCredentials(pc, answer, creds))) {
+    if (creds) {
+      pc.close();
+      pc = newConnection();
+      const next = pc;
+      chPromise = new Promise<RTCDataChannel>((resolve) => {
+        next.ondatachannel = (ev) => resolve(ev.channel);
+      });
+      await pc.setRemoteDescription({ type: "offer", sdp: offerSdp });
+      await pc.setLocalDescription(await pc.createAnswer());
+    } else {
+      await pc.setLocalDescription(answer);
+    }
+  }
   await gather(pc);
   const answerSdp = pc.localDescription?.sdp;
   if (!answerSdp) throw new SyncError("closed", "Could not prepare a reply code.");
-  const opened = openedPromise(pc, () => chPromise);
+  const live = pc;
+  const opened = openedPromise(live, () => chPromise);
   opened.catch(() => undefined);
-  return { answerSdp, peer: { opened, close: () => pc.close() } };
+  return { answerSdp, peer: { opened, close: () => live.close() } };
 }

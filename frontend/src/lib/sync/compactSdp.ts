@@ -6,10 +6,12 @@
  * the host candidates. We ship only those, in binary, and rebuild a standard SDP on the other side.
  *
  * Body layout (all lengths in bytes):
- *   flags(1)  bit0 = ufrag packed, bit1 = pwd packed, bits2..7 = candidate count
- *   ufragLen(1) ufrag      pwdLen(1) pwd      fingerprint(32)
+ *   flags(1)  bit0 = ufrag packed, bit1 = pwd packed, bit2 = credentials derived, bits3..7 = candidate count
+ *   [ufragLen(1) ufrag  pwdLen(1) pwd]   (absent when bit2 is set)      fingerprint(32)
  *   candidates: type(1) 0=IPv4(4) 1=mDNS uuid(16) 2=IPv6(16), then address, then port(2, big endian)
  * "Packed" means the ASCII credential was plain base64 text (length % 4 == 0) and is stored as the decoded bytes.
+ * "Derived" means the ICE ufrag/pwd are not in the code at all: both devices compute them from the one-time
+ * pairing secret (see pairingKeys.ts), which saves ~28 characters per code.
  *
  * Nothing here is trusted: every field is length-checked and charset-checked before it is placed in an SDP.
  */
@@ -22,13 +24,17 @@ export interface CompactCandidate {
 }
 
 export interface CompactSdp {
-  ufrag: string;
-  pwd: string;
+  /** `null` means "derived from the pairing secret" (the caller fills it in before building an SDP). */
+  ufrag: string | null;
+  pwd: string | null;
   fingerprint: Uint8Array;
   candidates: CompactCandidate[];
 }
 
 export const MAX_CANDIDATES = 6;
+/** mDNS and IPv6 are only fallbacks (no usable IPv4), so two are plenty and keep the code short. */
+const MAX_FALLBACK_CANDIDATES = 2;
+const COUNT_MAX = 31;
 const KIND_CODE = { ipv4: 0, mdns: 1, ipv6: 2 } as const;
 const KIND_LEN = { ipv4: 4, mdns: 16, ipv6: 16 } as const;
 const CRED_RE = /^[\x21-\x7e]{1,255}$/; // printable, no spaces: cannot inject extra SDP lines
@@ -94,6 +100,25 @@ function parseCandidate(line: string): CompactCandidate | null {
   return v6 ? { kind: "ipv6", addr: v6, port } : null;
 }
 
+const usableIpv4 = (a: Uint8Array) => a[0] !== 0 && a[0] !== 127 && !(a[0] === 169 && a[1] === 254) && a[0] < 224;
+const usableIpv6 = (a: Uint8Array) => {
+  const unspecifiedOrLoopback = a.slice(0, 15).every((b) => b === 0) && a[15] <= 1;
+  const linkLocal = a[0] === 0xfe && (a[1] & 0xc0) === 0x80; // needs a zone id we do not carry
+  return !unspecifiedOrLoopback && !linkLocal;
+};
+
+/**
+ * Chooses what goes into the code. A phone or PC that exposes real IPv4 addresses never needs its mDNS alias
+ * or IPv6 as well (those would add 19 bytes each), so they are only used when nothing better exists.
+ */
+function pickCandidates(all: CompactCandidate[]): CompactCandidate[] {
+  const ipv4 = all.filter((c) => c.kind === "ipv4" && usableIpv4(c.addr));
+  if (ipv4.length > 0) return ipv4.slice(0, MAX_CANDIDATES);
+  const mdns = all.filter((c) => c.kind === "mdns");
+  if (mdns.length > 0) return mdns.slice(0, MAX_FALLBACK_CANDIDATES);
+  return all.filter((c) => c.kind === "ipv6" && usableIpv6(c.addr)).slice(0, MAX_FALLBACK_CANDIDATES);
+}
+
 /** Extracts the compact form from a browser-generated SDP, or null if it lacks anything we need. */
 export function compactFromSdp(sdp: string): CompactSdp | null {
   const lines = sdp.split(/\r?\n/);
@@ -106,17 +131,23 @@ export function compactFromSdp(sdp: string): CompactSdp | null {
   if (fpBytes.length !== 32 || !fpBytes.every((x) => /^[0-9A-Fa-f]{2}$/.test(x))) return null;
   if (!lines.some((l) => l.startsWith("m=application ") && l.includes("webrtc-datachannel"))) return null;
   const all = lines.map(parseCandidate).filter((c): c is CompactCandidate => c !== null);
-  const order = { ipv4: 0, mdns: 1, ipv6: 2 } as const;
-  const candidates = all.sort((a, b) => order[a.kind] - order[b.kind]).slice(0, MAX_CANDIDATES);
+  const candidates = pickCandidates(all);
   if (candidates.length === 0) return null;
   return { ufrag, pwd, fingerprint: Uint8Array.from(fpBytes.map((x) => parseInt(x, 16))), candidates };
 }
 
 export function encodeCompactBody(c: CompactSdp): Uint8Array {
-  const u = packCredential(c.ufrag);
-  const p = packCredential(c.pwd);
-  const parts: number[] = [(u.packed ? 1 : 0) | (p.packed ? 2 : 0) | (c.candidates.length << 2)];
-  parts.push(u.bytes.length, ...u.bytes, p.bytes.length, ...p.bytes, ...c.fingerprint);
+  if (c.candidates.length < 1 || c.candidates.length > COUNT_MAX) throw new Error("candidate count out of range");
+  if ((c.ufrag === null) !== (c.pwd === null)) throw new Error("ufrag and pwd must both be derived or both explicit");
+  const parts: number[] = [];
+  if (c.ufrag === null || c.pwd === null) {
+    parts.push(4 | (c.candidates.length << 3), ...c.fingerprint);
+  } else {
+    const u = packCredential(c.ufrag);
+    const p = packCredential(c.pwd);
+    parts.push((u.packed ? 1 : 0) | (p.packed ? 2 : 0) | (c.candidates.length << 3));
+    parts.push(u.bytes.length, ...u.bytes, p.bytes.length, ...p.bytes, ...c.fingerprint);
+  }
   for (const cand of c.candidates) parts.push(KIND_CODE[cand.kind], ...cand.addr, cand.port >> 8, cand.port & 0xff);
   return Uint8Array.from(parts);
 }
@@ -127,7 +158,8 @@ export function decodeCompactBody(bytes: Uint8Array): CompactSdp | null {
   const need = (n: number) => i + n <= bytes.length;
   if (!need(1)) return null;
   const flags = bytes[i++];
-  const count = flags >> 2;
+  const count = flags >> 3;
+  const derived = (flags & 4) !== 0;
   if (count < 1 || count > MAX_CANDIDATES) return null;
   const readCred = (packed: boolean): string | null => {
     if (!need(1)) return null;
@@ -138,9 +170,10 @@ export function decodeCompactBody(bytes: Uint8Array): CompactSdp | null {
     const s = unpackCredential(raw, packed);
     return CRED_RE.test(s) ? s : null;
   };
-  const ufrag = readCred((flags & 1) !== 0);
-  const pwd = readCred((flags & 2) !== 0);
-  if (ufrag === null || pwd === null || !need(32)) return null;
+  const ufrag = derived ? null : readCred((flags & 1) !== 0);
+  const pwd = derived ? null : readCred((flags & 2) !== 0);
+  if (!derived && (ufrag === null || pwd === null)) return null;
+  if (!need(32)) return null;
   const fingerprint = bytes.slice(i, i + 32);
   i += 32;
   const candidates: CompactCandidate[] = [];
@@ -166,7 +199,10 @@ function addressText(c: CompactCandidate): string {
 }
 
 /** Rebuilds a standard data-channel SDP. `role` decides the DTLS setup attribute (offer: actpass, answer: active). */
-export function sdpFromCompact(c: CompactSdp, role: "offer" | "answer"): string {
+export function sdpFromCompact(c: CompactSdp, role: "offer" | "answer", derived?: { ufrag: string; pwd: string }): string {
+  const ufrag = c.ufrag ?? derived?.ufrag;
+  const pwd = c.pwd ?? derived?.pwd;
+  if (ufrag === undefined || pwd === undefined) throw new Error("ICE credentials are missing");
   const fp = Array.from(c.fingerprint, (b) => b.toString(16).toUpperCase().padStart(2, "0")).join(":");
   const lines = [
     "v=0",
@@ -180,8 +216,8 @@ export function sdpFromCompact(c: CompactSdp, role: "offer" | "answer"): string 
     "c=IN IP4 0.0.0.0",
     ...c.candidates.map((cand, n) => `a=candidate:${n + 1} 1 udp ${2113937151 - n} ${addressText(cand)} ${cand.port} typ host generation 0`),
     "a=end-of-candidates",
-    `a=ice-ufrag:${c.ufrag}`,
-    `a=ice-pwd:${c.pwd}`,
+    `a=ice-ufrag:${ufrag}`,
+    `a=ice-pwd:${pwd}`,
     "a=ice-options:trickle",
     `a=fingerprint:sha-256 ${fp}`,
     `a=setup:${role === "offer" ? "actpass" : "active"}`,
