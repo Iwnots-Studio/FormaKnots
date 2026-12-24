@@ -361,19 +361,62 @@ This file maintains a transparent, chronological record of all research, plannin
   - Backend pytest 34 passed. The same 4 environment-limited failures remain: ffmpeg, LibreOffice and tesseract.
 - **Not verified**: the CI release build itself; real devices and printers.
 
-## 2026-12-08 — CI: actions on Node 24
-- **Why**: the v0.4.0 release run passed with 6 warnings. Seven actions were still targeting Node 20 and being forced onto Node 24, and setup-java v4 is deprecated.
-- **Change**: in `release.yml`:
-  - checkout v4 → v7
-  - setup-node v4 → v7
-  - setup-java v4 → v6
-  - setup-python v5 → v7
-  - upload-artifact v4 → v7
-  - download-artifact v4 → v8
-  - setup-android v3 → v4
-- **How it was checked**:
-  - Each new major's `action.yml` declares `runs.using: node24`.
-  - Inputs were diffed against the old majors. The new defaults keep the old behaviour, and download-artifact still puts each artifact in `dist/<name>/`, which `make-updater-manifest.mjs` relies on.
-  - setup-node v5+ caches npm automatically only when `package.json` has `packageManager`, and ours has none. Even so, `package-manager-cache: false` is set explicitly, as its README recommends for jobs that hold secrets.
-  - YAML parses and actionlint reports no problems.
-- **Not verified**: a real run. That happens with the next tag, or with a manual dispatch, which would re-upload the v0.4.0 assets.
+## 2026-12-08 — Vault images (attachments + Image item type)
+- **User request**: add images to every vault entry, or as a separate menu. Decisions asked: both (attachments on all items + an "Image" item type), and keep originals (no downscaling).
+- **Design**: images as separate encrypted records (`att_` id prefix) in the existing `items` store, referenced by `AttachmentRef` metadata on the item. Chosen over embedding bytes in the item record so unlock does not decrypt megabytes of images, while backup (`listRecords`) and sync (vault adapter) need no change. `listItemRecords()` skips the `att_` key range; `getRecord()` fetches one image on demand.
+- **Built**: `lib/vault/domain/attachments.ts` (magic-byte sniffing, limits, ref merge that never accepts refs the item did not already have), service `upsert(draft, added)` / `getAttachment` / cascade on `remove` and `importBackup`, `components/vault/attachments/{AttachmentPicker,AttachmentGallery,AttachmentViewer,useAttachmentUrl}`, editor/detail/list/menu wiring, id/en strings. `toB64` now encodes in 32 KB chunks.
+- **Verified**: Vitest `attachments.test.ts` 13/13 plus existing vault + sync suites (no regressions); eslint and tsc clean for the changed code; manual run in `next dev` with `NEXT_PUBLIC_VAULT_DEV=1`: add image item (PNG + JPEG, SVG refused), viewer with arrow keys, lock/unlock, remove one image (record gone, tombstone written), login with an attached WebP; IndexedDB holds no image bytes or file names in plaintext.
+- **Not verified**: Tauri WebView2 and Android WebView (file picker/camera, `saveExportedBlob` for images), real device-to-device sync of image records, performance with many 5 MB images, vault e2e spec (not extended).
+- **Pre-existing, unrelated**: `updaterScripts.test.ts` fails 10 tests (`SyntaxError` loading the .mjs scripts) and tsc reports missing `qrcode`/`jsqr` modules in this checkout; both fail the same way without these changes.
+
+## 2026-12-13 — Vault documents (encrypted file attachments + Document item type)
+- **User request**: also upload files/documents, encrypted. Defaults taken from the earlier image decision (no new question): attachments on every item plus a separate "Document" item type; 25 MB per file, images stay at 5 MB; 20 attachments per item.
+- **Design**: reuse the image attachment records unchanged (`att_` records, metadata on the item). Renderability is decided once, at storage time, from magic bytes; everything else is an opaque file that can only be saved back out. Browser-reported types are sanitised (`sanitizeFileMime`), and a claimed renderable image type without matching bytes becomes `application/octet-stream`. `getAttachment` now returns the type from the item's ref.
+- **Built**: `attachments.ts` (file limits, `isImageAttachment`, `sanitizeFileMime`, `imagesOnly` for Image items, `empty_file` reason), `FileItem` kind `"file"`, `AttachmentPicker` modes (`images` / `any`) with file tiles, `AttachmentFileList` (save-only rows), gallery split into images + files, list/menu/tab wiring, id/en strings.
+- **Verified**: Vitest vault + sync suites 138/138 (new cases: document item, opaque PDF/CSV/SVG, disguised PNG, 25 MB and empty-file limits, images-only Image items, files on a login); eslint clean; tsc clean for source (only stale `.next/dev` generated types complain). Manual run in `next dev` with `NEXT_PUBLIC_VAULT_DEV=1`: Document item with PDF + CSV + PNG (empty file refused), detail shows image gallery + file list, "Save a copy" returned the original PDF bytes (download intercepted in the page, not written to disk), IndexedDB holds no file names or contents in plaintext.
+- **Not verified**: saving files through the Tauri save dialog and the Android share/save bridge, 25 MB files on low-memory phones, real device sync of document records.
+
+## 2026-12-13 — Release prep v0.4.1 (vault images + documents)
+- **Request**: write the docs for the newest version, build it, and merge into `main`.
+- **Found first**: local `main` was 16 commits behind `origin/main`, which already had the v0.4.0 release (tag + GitHub release). `main` was fast-forwarded to `origin/main` and `feat/vault-images` rebased onto it; only `CHANGELOG.md`/`WORKLOG.md` conflicted (both sides kept). Next version chosen as **0.4.1**, following the project's habit of patch releases for feature additions (0.3.0 → 0.3.1).
+- **Versions aligned to 0.4.1**: frontend/desktop/mobile `package.json` + lockfiles, Tauri `tauri.conf.json`/`Cargo.toml`/`Cargo.lock`, backend `pyproject.toml`/`config.py`/`__init__.py`, Android `versionName 0.4.1` / `versionCode 6`, defaults in both `build-release.ps1` and the release workflow. Service-worker cache left at `formaknot-shell-v4` (navigation is network-first and the shell did not change).
+- **Docs**: new [`releases/v0.4.1.md`](./releases/v0.4.1.md) (Indonesian + English summary); CHANGELOG `[0.4.1] - not yet released` (also removed a stray `[0.3.1] - not yet released` heading left by the rebase); vault docs updated for attachments: [`vault/README.md`](./vault/README.md), [`PANDUAN_PENGGUNA.md`](./vault/PANDUAN_PENGGUNA.md), [`KEAMANAN.md`](./vault/KEAMANAN.md), [`PANDUAN_PENGEMBANG.md`](./vault/PANDUAN_PENGEMBANG.md), [`FAQ_TROUBLESHOOTING.md`](./vault/FAQ_TROUBLESHOOTING.md). Stale lines there corrected: device sync exists since 0.3.1, quick unlock exists (7-day limit).
+- **Verified**:
+  - `npm ci` (local `node_modules` lacked `qrcode`/`jsqr` added in 0.4.0), then tsc clean, eslint clean.
+  - Vitest 361/371. The 10 failures are all `updaterScripts.test.ts` ("Invalid or unexpected token" importing the shebang `.mjs` scripts through Vite on this Windows checkout); they fail the same way before these changes and passed in the Linux release run of 0.4.0.
+  - Backend pytest 38 passed.
+  - `npm run build` (web) OK.
+  - Windows desktop: `apps/desktop/scripts/build-release.ps1 -Version 0.4.1 -RebuildSidecar` OK. The sidecar was rebuilt because the old binary dated from 2026-12-01, before the 0.4.0 worker endpoints. Output in `releases/v0.4.1/` (git-ignored): `FormaKnot-v0.4.1-windows-x64-setup.exe` (SHA-256 `22a11bf3…abc50`) and `FormaKnot-v0.4.1-windows-x64-portable.zip` (`78534180…a6abc`), with `SHA256SUMS.txt`. Tauri regenerated `gen/schemas/*` from local crate versions; those changes were reverted, not committed.
+- **Not built / not verified**: Android APK/AAB (no Android SDK on this machine; CI builds it), macOS/Linux (CI only), signed updater artifacts (signing key lives in CI secrets), launching the built installer, real devices. Not pushed and no tag created: the GitHub release for v0.4.1 only appears once `v0.4.1` is pushed and the release workflow runs.
+
+## 2026-12-17 — PDF Studio: edit existing PDF text
+- **User request**: add PDF content editing to PDF Studio, at least editing the text already in the PDF.
+- **Design**: "cover and rewrite" in the browser. pdf.js `getTextContent()` items are merged into line runs kept in PDF user space (points, before `/Rotate`), so the overlay maps them through the pdf.js viewport for any page rotation, and export applies them with pdf-lib straight onto the source page. Edits are baked into a copy of the source file before the existing Studio export, so page order, rotation, annotations and redactions (local or worker) need no change. The page's existing content is wrapped in `q`/`Q` first so a leftover graphics state in the original cannot shift the new drawing. True removal of the old glyphs (rewriting content streams with arbitrary embedded fonts) was left out; PyMuPDF on the worker could do it later.
+- **Built**: `lib/pdf-edit/textRuns.ts` (pure: run building, font classification, WinAnsi check, colour sampling), `lib/pdf-edit/applyTextEdits.ts` (pdf-lib), `lib/pdf-edit/pageText.ts` (pdf.js glue: extraction, overlay geometry, colour sampling from a 2x render), `components/studio/{usePdfTextEdits,StudioTextEditLayer,StudioTextEditPanel}`, and the "Edit Teks / Edit Text" tool in `PdfStudioWorkspace.tsx`. id/en strings inline.
+- **Verified**: Vitest `pdf-text-edit.test.ts` 13/13; eslint clean on `src`; tsc clean for source (only stale `out/` build artifacts complain). Manual run in `next dev`: a generated 2-page PDF showed both lines outlined; editing "Invoice total: Rp 100.000" sampled the blue ink and cream background and detected the bold serif line; the exported PDF rendered by pdf.js showed the new text in place with the old one hidden; overlay positions stayed correct after rotating the page 90 degrees.
+- **Not verified**: real-world PDFs with unusual fonts, CID/Type3 text or text in Form XObjects; Tauri WebView2 and Android WebView; the worker redaction path combined with text edits (the edited file is sent as the source, untested end to end).
+- **Pre-existing, unrelated**: `updaterScripts.test.ts` still fails 10 tests; `kit-acrobat.test.ts` failed once in the full run and passes alone (timing under load).
+
+## 2026-12-17 — PDF to Word: layout of form-like pages (rapor signature page)
+- **Report**: a school report-card (rapor) signature page converted to a DOCX whose layout did not match the PDF: label/colon/value columns drifted, the year of the date line jumped into the left column, NIP numbers split across columns, underlined names overlapped the NIP lines, stray `|` characters appeared, and the "Kepala Sekolah" block moved off centre.
+- **Cause**: `pdf-to-word` is a worker tool (`executionMode: "server"`, no in-browser engine) and used pdf2docx only. On a synthetic copy of the page pdf2docx guessed a stream table (duplicating a row), split the rest into a two-column Word section and dropped the right-column text ("Wali Kelas", the teacher's name, the NIP and the date) entirely. Its settings do not fix this: it reflows by design.
+- **Fix**: new `backend/src/omniforge/services/pdf_form_layout.py`. `analyze_form_page()` reads glyphs with PyMuPDF `rawdict`, groups them into visual lines by baseline and splits lines into segments at wide gaps; a page counts as form-like when it has several column lines, little prose, horizontal text only, no table grid or boxes and no large or inline images. `write_form_page()` writes one paragraph per line with exact line height and `space_before`, the first segment at the left indent and each later one on a left tab stop at its PDF x; thin rules under text become underlines, other horizontal rules become bordered paragraphs, small images (stamps, signature scans) become anchored pictures behind the text. `_pdf_to_docx_sync` sends form-like pages to this writer and parses only the remaining pages with pdf2docx, writing both into one DOCX in page order. Engine label: `form_layout`, `pdf2docx+form_layout` or `pdf2docx`.
+- **Verified**:
+  - `backend/tests/test_pdf_to_docx_layout.py` 9/9 on a synthetic rapor page (no real personal data): header columns at their PDF x, no right-column text in left-column segments, date line whole, each name directly above its NIP and aligned with it, names bold + underlined, no `|`, centred "Kepala Sekolah", stamp kept as a floating picture, prose PDFs still use pdf2docx, mixed prose + form PDF uses both, bordered table page not treated as a form. With the new writer switched off, 7 of the 9 fail.
+  - The fixture DOCX rendered through Microsoft Word (COM, export to PDF) matches the source page visually; the stamp and mixed-page variants open in Word without repair prompts.
+  - Full backend pytest: 47 passed.
+  - `ruff check` and `mypy src` are clean for the changed files.
+- **Not verified**: the user's real rapor PDF (not available here; its fonts, underline drawing and spans may differ), LibreOffice and Google Docs rendering, pages with rotated text or inline images (these stay on pdf2docx).
+- **Pre-existing, unrelated**: `ruff check src tests` reports 38 errors in `api/v1/endpoints/pdf.py`, `schemas.py`, `prepress_service.py`, `print_service.py` and their tests (line length, import order); `mypy src` reports 5 errors in `prepress_service.py`.
+
+## 2026-12-17 — Release v0.4.2 (PDF Studio Edit Text + PDF to Word layout fix)
+- **Request**: write the release docs, then release.
+- **Version**: v0.4.1 was already tagged and published (GitHub release 2026-12-13), so the next one is **0.4.2** (patch, as for 0.4.1). It ships everything that was under Unreleased: PDF Studio Edit Text and the PDF to Word fix for form-like pages.
+- **Versions aligned to 0.4.2**: frontend/desktop/mobile `package.json` + lockfiles, Tauri `tauri.conf.json`/`Cargo.toml`/`Cargo.lock`, backend `pyproject.toml`/`config.py`/`__init__.py`, Android `versionName 0.4.2` / `versionCode 7`, defaults in both `build-release.ps1` and the release workflow.
+- **Docs**: new [`releases/v0.4.2.md`](./releases/v0.4.2.md) (Indonesian + English summary, read by the release workflow); CHANGELOG `[0.4.2] - 2026-12-17` with an empty Unreleased above it; the stale `[0.4.1] - not yet released` heading now carries its release date.
+- **Verified**:
+  - Backend pytest 47 passed; backend reports version 0.4.2.
+  - Frontend eslint clean, tsc clean, `npm run build` (web) OK.
+  - Vitest 373/384. The 11 failures are the known 10 in `updaterScripts.test.ts` and one `kit-acrobat.test.ts` timing failure in the full run; `kit-acrobat` and `pdf-text-edit` pass when run alone (28/28).
+  - The first web build failed type-checking a stale `frontend/out/` native export from 2026-12-13 (a `vault.worker.*.ts` copy). That git-ignored folder was moved out of the repo, not deleted; `npm run build:native` recreates it.
+- **Not built locally**: desktop installers, Android, macOS and Linux; the release workflow builds them all from the tag.

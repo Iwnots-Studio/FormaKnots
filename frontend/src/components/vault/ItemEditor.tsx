@@ -5,7 +5,8 @@ import { Sparkles, Star } from "lucide-react";
 import { useVaultSession } from "@/lib/vault/VaultSessionContext";
 import { parseTotpInput } from "@/lib/vault/crypto/totp";
 import { detectProvider } from "@/lib/vault/domain/providerDetect";
-import type { ApiKeyEnvironment, ItemDraft, ItemKind, ItemSummary, VaultItem } from "@/lib/vault/domain/types";
+import type { ApiKeyEnvironment, AttachmentRef, ItemDraft, ItemKind, ItemSummary, VaultItem } from "@/lib/vault/domain/types";
+import { AttachmentPicker, usePendingFiles } from "./attachments/AttachmentPicker";
 import { PasswordGenerator } from "./PasswordGenerator";
 import { StrengthMeter } from "./StrengthMeter";
 import { btn, ErrorText, Field, inputClass, PasswordInput, Spinner, useVaultCopy, vaultErrorText } from "./ui";
@@ -53,6 +54,7 @@ function fromItem(item: VaultItem): FormState {
       rotateEveryDays: item.rotateEveryDays ? String(item.rotateEveryDays) : "", envVarName: item.envVarName ?? "",
     };
   }
+  if (item.kind === "image" || item.kind === "file") return base;
   return { ...base, body: item.body };
 }
 
@@ -71,6 +73,8 @@ function toDraft(f: FormState, id?: string): ItemDraft {
       envVarName: f.envVarName || undefined,
     };
   }
+  if (f.kind === "image") return { ...common, kind: "image" };
+  if (f.kind === "file") return { ...common, kind: "file" };
   return { ...common, kind: "note", body: f.body };
 }
 
@@ -93,12 +97,18 @@ export function ItemEditor({
   const [error, setError] = useState<string | null>(null);
   const [showGen, setShowGen] = useState(false);
   const [providerTouched, setProviderTouched] = useState(Boolean(editId));
+  const [kept, setKept] = useState<AttachmentRef[]>([]);
+  const files = usePendingFiles();
 
   useEffect(() => {
     if (!editId) return;
     let cancelled = false;
     getItem(editId)
-      .then((item) => !cancelled && setForm(fromItem(item)))
+      .then((item) => {
+        if (cancelled) return;
+        setForm(fromItem(item));
+        setKept(item.attachments ?? []);
+      })
       .catch((err) => !cancelled && setError(vaultErrorText(err, c)))
       .finally(() => !cancelled && setLoading(false));
     return () => {
@@ -129,8 +139,9 @@ export function ItemEditor({
     setBusy(true);
     setError(null);
     try {
-      const saved = await upsert(toDraft(form, editId));
+      const saved = await upsert({ ...toDraft(form, editId), attachments: kept }, files.toUpload());
       setForm({ ...EMPTY, kind }); // drop secrets from component state
+      files.clear();
       onSaved(saved);
     } catch (err) {
       setError(vaultErrorText(err, c));
@@ -147,7 +158,18 @@ export function ItemEditor({
     );
   }
 
-  const heading = editId ? c.edit : kind === "login" ? c.addLogin : kind === "apiKey" ? c.addApiKey : c.addNote;
+  const heading = editId
+    ? c.edit
+    : { login: c.addLogin, apiKey: c.addApiKey, note: c.addNote, image: c.addImage, file: c.addDocument }[kind];
+  const attachmentsFirst = form.kind === "image" || form.kind === "file";
+  const picker = (
+    <AttachmentPicker
+      mode={form.kind === "image" ? "images" : "any"}
+      kept={kept}
+      onRemoveKept={(id) => setKept((list) => list.filter((a) => a.id !== id))}
+      files={files}
+    />
+  );
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" autoComplete="off">
@@ -162,6 +184,8 @@ export function ItemEditor({
       <Field label={c.titleLabel}>
         {(id) => <input id={id} value={form.title} onChange={(e) => set("title", e.target.value)} required maxLength={200} autoFocus={!editId && form.kind !== "apiKey"} className={inputClass} />}
       </Field>
+
+      {attachmentsFirst && picker}
 
       {form.kind === "login" && (
         <>
@@ -243,6 +267,8 @@ export function ItemEditor({
           {(id) => <textarea id={id} value={form.notes} onChange={(e) => set("notes", e.target.value)} rows={3} className={`${inputClass} py-2`} />}
         </Field>
       )}
+
+      {!attachmentsFirst && picker}
 
       <Field label={c.tags}>
         {(id) => <input id={id} value={form.tags} onChange={(e) => set("tags", e.target.value)} className={inputClass} />}

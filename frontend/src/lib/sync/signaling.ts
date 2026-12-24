@@ -1,23 +1,27 @@
 import { compactFromSdp, decodeCompactBody, encodeCompactBody, sdpFromCompact } from "./compactSdp";
+import { deriveSalt, iceCredentials, SECRET_BYTES } from "./pairingKeys";
 import { SyncError } from "./types";
 
 /**
  * Serverless signaling: the WebRTC offer/answer travel as text codes (shown as QR codes or copied by hand).
- *   Code 1 (host -> joiner): FK1.<b64url(deflate-raw(JSON{v, sdp, s, salt}))>   (s = one-time pairing secret)
- *   Code 2 (joiner -> host): FK2.<b64url(deflate-raw(JSON{v, sdp, mac}))>       (mac = HMAC(s, "fks1|answer" || sdp))
- * Newer devices emit the compact binary form instead (see compactSdp.ts), roughly 3x shorter:
- *   Code 1: FK3.<b64url(secret(32) | salt(16) | body)>
- *   Code 2: FK4.<b64url(body | mac(10))>   mac = HMAC(s, "fks3|reply|" || body) truncated to 80 bits
- * Both forms are accepted when reading, so a device on an older release can still pair with a newer one in the
- * direction where the newer one is the reader; an older device cannot read FK3/FK4 (it reports a clear error).
+ *
+ * Current form, binary and short (see compactSdp.ts):
+ *   Code 1 (host -> joiner): FK5.<b64url(secret(16) | body)>
+ *   Code 2 (joiner -> host): FK6.<b64url(body | mac(8))>      mac = HMAC(secret, "fks5|reply|" || body)[0..8]
+ * The ICE credentials and the channel salt are derived from the secret when the browser accepts that, so they are
+ * normally not part of the code at all; otherwise they are included explicitly (flag bit in the body).
+ *
+ * Original form, still READ for compatibility with v0.3.0 devices (and used when answering one):
+ *   Code 1: FK1.<b64url(deflate-raw(JSON{v, sdp, s, salt}))>     Code 2: FK2.<b64url(deflate-raw(JSON{v, sdp, mac}))>
+ * An older device cannot read FK5/FK6, so a reply to an FK1 offer is always an FK2 code.
  * Nothing here touches the network.
  */
 
 const PREFIX_OFFER = "FK1.";
 const PREFIX_ANSWER = "FK2.";
-export const PREFIX_OFFER_COMPACT = "FK3.";
-export const PREFIX_ANSWER_COMPACT = "FK4.";
-const MAC_BYTES = 10;
+export const PREFIX_OFFER_COMPACT = "FK5.";
+export const PREFIX_ANSWER_COMPACT = "FK6.";
+const MAC_BYTES = 8;
 const VERSION = 1;
 const MAX_CODE_CHARS = 12_000;
 
@@ -50,9 +54,13 @@ const inflate = async (b: Uint8Array) => {
   return out;
 };
 
+async function hmacKey(secret: Uint8Array): Promise<CryptoKey> {
+  return crypto.subtle.importKey("raw", secret as BufferSource, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+}
+
+/** Original (FK2) reply tag: full HMAC over the SDP text. */
 async function hmac(secret: Uint8Array, data: string): Promise<Uint8Array> {
-  const key = await crypto.subtle.importKey("raw", secret as BufferSource, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return new Uint8Array(await crypto.subtle.sign("HMAC", key, te.encode(`fks1|answer|${data}`)));
+  return new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(secret), te.encode(`fks1|answer|${data}`)));
 }
 
 function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
@@ -67,10 +75,10 @@ function assertSdp(sdp: unknown): asserts sdp is string {
   if (typeof sdp !== "string" || sdp.length > 32_000 || !sdp.startsWith("v=0")) throw new SyncError("protocol", "That code is not a valid session.");
 }
 
-async function macBytes(secret: Uint8Array, body: Uint8Array): Promise<Uint8Array> {
-  const key = await crypto.subtle.importKey("raw", secret as BufferSource, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const data = new Uint8Array([...te.encode("fks3|reply|"), ...body]);
-  return new Uint8Array(await crypto.subtle.sign("HMAC", key, data)).slice(0, MAC_BYTES);
+/** FK6 reply tag: 64 bits of HMAC over the binary body. */
+async function replyTag(secret: Uint8Array, body: Uint8Array): Promise<Uint8Array> {
+  const data = new Uint8Array([...te.encode("fks5|reply|"), ...body]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(secret), data)).slice(0, MAC_BYTES);
 }
 
 function concat(...parts: Uint8Array[]): Uint8Array {
@@ -89,10 +97,21 @@ function readCompact(code: string, prefix: string): Uint8Array {
   return fromB64u(body);
 }
 
-export async function encodeOffer(sdp: string, secret: Uint8Array, salt: Uint8Array): Promise<string> {
+/** Drops the ICE credentials from the code when they are exactly the ones both sides can derive from the secret. */
+async function omitDerivedCredentials(compact: NonNullable<ReturnType<typeof compactFromSdp>>, secret: Uint8Array, side: "host" | "joiner") {
+  const derived = await iceCredentials(secret, side);
+  if (compact.ufrag === derived.ufrag && compact.pwd === derived.pwd) return { ...compact, ufrag: null, pwd: null };
+  return compact;
+}
+
+export async function encodeOffer(sdp: string, secret: Uint8Array): Promise<string> {
+  if (secret.length !== SECRET_BYTES) throw new SyncError("protocol", "Invalid pairing secret.");
   const compact = compactFromSdp(sdp);
-  if (compact) return PREFIX_OFFER_COMPACT + b64u(concat(secret, salt, encodeCompactBody(compact)));
-  return encodeOfferLegacy(sdp, secret, salt);
+  if (compact) {
+    const body = encodeCompactBody(await omitDerivedCredentials(compact, secret, "host"));
+    return PREFIX_OFFER_COMPACT + b64u(concat(secret, body));
+  }
+  return encodeOfferLegacy(sdp, secret, await deriveSalt(secret));
 }
 
 async function encodeOfferLegacy(sdp: string, secret: Uint8Array, salt: Uint8Array): Promise<string> {
@@ -100,15 +119,25 @@ async function encodeOfferLegacy(sdp: string, secret: Uint8Array, salt: Uint8Arr
   return PREFIX_OFFER + b64u(await deflate(te.encode(json)));
 }
 
-export async function decodeOffer(code: string): Promise<{ sdp: string; secret: Uint8Array; salt: Uint8Array }> {
+export interface DecodedOffer {
+  sdp: string;
+  secret: Uint8Array;
+  salt: Uint8Array;
+  /** True for an FK1 code from a v0.3.0 device: it can only read an FK2 reply. */
+  legacy: boolean;
+}
+
+export async function decodeOffer(code: string): Promise<DecodedOffer> {
   const raw = code.trim();
   if (raw.startsWith(PREFIX_OFFER_COMPACT) && raw.length <= MAX_CODE_CHARS) {
     try {
       const bytes = readCompact(raw, PREFIX_OFFER_COMPACT);
-      if (bytes.length < 49) throw new SyncError("protocol", "That code is incomplete.");
-      const compact = decodeCompactBody(bytes.slice(48));
+      if (bytes.length <= SECRET_BYTES) throw new SyncError("protocol", "That code is incomplete.");
+      const secret = bytes.slice(0, SECRET_BYTES);
+      const compact = decodeCompactBody(bytes.slice(SECRET_BYTES));
       if (!compact) throw new SyncError("protocol", "That code could not be read.");
-      return { sdp: sdpFromCompact(compact, "offer"), secret: bytes.slice(0, 32), salt: bytes.slice(32, 48) };
+      const sdp = sdpFromCompact(compact, "offer", await iceCredentials(secret, "host"));
+      return { sdp, secret, salt: await deriveSalt(secret), legacy: false };
     } catch (e) {
       if (e instanceof SyncError) throw e;
       throw new SyncError("protocol", "That code could not be read.");
@@ -122,19 +151,20 @@ export async function decodeOffer(code: string): Promise<{ sdp: string; secret: 
     if (typeof o.s !== "string" || typeof o.salt !== "string") throw new SyncError("protocol", "That code is incomplete.");
     const secret = fromB64u(o.s);
     const salt = fromB64u(o.salt);
-    if (secret.length !== 32 || salt.length !== 16) throw new SyncError("protocol", "That code is incomplete.");
-    return { sdp: o.sdp, secret, salt };
+    if ((secret.length !== 32 && secret.length !== SECRET_BYTES) || salt.length !== 16) throw new SyncError("protocol", "That code is incomplete.");
+    return { sdp: o.sdp, secret, salt, legacy: true };
   } catch (e) {
     if (e instanceof SyncError) throw e;
     throw new SyncError("protocol", "That code could not be read.");
   }
 }
 
-export async function encodeAnswer(sdp: string, secret: Uint8Array): Promise<string> {
-  const compact = compactFromSdp(sdp);
+/** `legacy` must be set when the offer was an FK1 code, because only an FK2 reply can be read by that device. */
+export async function encodeAnswer(sdp: string, secret: Uint8Array, opts: { legacy?: boolean } = {}): Promise<string> {
+  const compact = opts.legacy ? null : compactFromSdp(sdp);
   if (compact) {
-    const body = encodeCompactBody(compact);
-    return PREFIX_ANSWER_COMPACT + b64u(concat(body, await macBytes(secret, body)));
+    const body = encodeCompactBody(await omitDerivedCredentials(compact, secret, "joiner"));
+    return PREFIX_ANSWER_COMPACT + b64u(concat(body, await replyTag(secret, body)));
   }
   return encodeAnswerLegacy(sdp, secret);
 }
@@ -151,12 +181,12 @@ export async function decodeAnswer(code: string, secret: Uint8Array): Promise<st
       const bytes = readCompact(raw, PREFIX_ANSWER_COMPACT);
       if (bytes.length <= MAC_BYTES) throw new SyncError("protocol", "That code is incomplete.");
       const body = bytes.slice(0, bytes.length - MAC_BYTES);
-      if (!constantTimeEqual(await macBytes(secret, body), bytes.slice(bytes.length - MAC_BYTES))) {
+      if (!constantTimeEqual(await replyTag(secret, body), bytes.slice(bytes.length - MAC_BYTES))) {
         throw new SyncError("integrity", "That reply does not belong to this pairing.");
       }
       const compact = decodeCompactBody(body);
       if (!compact) throw new SyncError("protocol", "That code could not be read.");
-      return sdpFromCompact(compact, "answer");
+      return sdpFromCompact(compact, "answer", await iceCredentials(secret, "joiner"));
     } catch (e) {
       if (e instanceof SyncError) throw e;
       throw new SyncError("protocol", "That code could not be read.");

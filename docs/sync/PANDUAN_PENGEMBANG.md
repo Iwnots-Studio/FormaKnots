@@ -9,7 +9,7 @@ frontend/src/lib/sync/
   tombstones.ts    penanda hapus (IDB `formaknot_sync`), TombstoneStore yang bisa disuntik untuk tes
   secureChannel.ts secureTransport (HKDF + AES-GCM, counter, fragmentasi), confirmationCode
   protocol.ts      runSync: HELLO -> per domain MANIFEST -> WANT -> ITEM/CHUNK/ITEM_END -> DONE
-  signaling.ts     encode/decodeOffer (FK3., baca juga FK1.), encode/decodeAnswer (FK4., baca juga FK2.)
+  signaling.ts     encode/decodeOffer (FK5., baca juga FK1.), encode/decodeAnswer (FK6., baca juga FK2.)
   compactSdp.ts    SDP <-> bentuk biner ringkas (ufrag, pwd, fingerprint, kandidat host)
   webrtc.ts        createHost / createJoiner, isWebRtcAvailable (iceServers: [])
   camera.ts        acquireCamera(deviceId?) / listCameras / stopCamera (selalu atas permintaan)
@@ -28,9 +28,9 @@ Aturan lapisan: `protocol.ts` murni TypeScript di atas antarmuka `Transport`, se
 
 Bentuk baru (dipakai sejak addendum 5):
 
-- `FK3.<base64url(S(32) | salt(16) | body)>` tuan rumah ke penyambung. `FK4.<base64url(body | mac(10))>` penyambung ke tuan rumah, `mac = HMAC(S, "fks3|reply|" + body)[0..10]`.
-- `body`: `flags(1)` (bit0/1 = ufrag/pwd disimpan terkemas, bit2-7 = jumlah kandidat), `len+ufrag`, `len+pwd`, `fingerprint(32)`, lalu kandidat `type(1) addr port(2)` (0 = IPv4, 1 = UUID mDNS, 2 = IPv6). Maks. 6 kandidat, IPv4 lebih dulu. Kerangka SDP dibangun ulang di `sdpFromCompact` (role menentukan `a=setup`).
-- Tes: `__tests__/sync/compactSignaling.test.ts` (SDP Chromium asli, IPv6/mDNS, kredensial non-base64, penyisipan baris, mutasi MAC, batas ukuran), `pairingWindow.test.ts` (jendela 10 menit, `expired`, gagal cepat).
+- `FK5.<base64url(S(16) | body)>` tuan rumah ke penyambung. `FK6.<base64url(body | tag(8))>` penyambung ke tuan rumah, `tag = HMAC(S, "fks5|reply|" + body)[0..8]`. Salt AES-GCM = `deriveSalt(S)`; kredensial ICE = `iceCredentials(S, "host"|"joiner")` (`pairingKeys.ts`). Balasan untuk tawaran FK1 memakai FK2.
+- `body`: `flags(1)` (bit0/1 = ufrag/pwd disimpan terkemas, bit2 = kredensial diturunkan sehingga ufrag/pwd tidak ada, bit3-7 = jumlah kandidat), `len+ufrag`, `len+pwd` (hanya bila tidak diturunkan), `fingerprint(32)`, lalu kandidat `type(1) addr port(2)` (0 = IPv4, 1 = UUID mDNS, 2 = IPv6). Pemangkasan: IPv4 (maks. 6), jika tidak ada mDNS (maks. 2), jika tidak ada IPv6 (maks. 2). Kerangka SDP dibangun ulang di `sdpFromCompact` (role menentukan `a=setup`).
+- Tes: `__tests__/sync/compactSignaling.test.ts` (SDP Chromium asli, IPv6/mDNS, kredensial non-base64, penyisipan baris, mutasi MAC, batas ukuran), `pairingWindow.test.ts` (jendela 30 menit, `expired`, gagal cepat), `signaling.test.ts` (format FK1/FK2 lama).
 
 Bentuk lama (masih dapat dibaca):
 

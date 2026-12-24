@@ -2,7 +2,7 @@ import type { Locale } from "@/lib/i18n/dictionaries";
 
 const id = {
   title: "Brankas",
-  subtitle: "Kata sandi, API key & catatan aman — terenkripsi di perangkat ini, tanpa server.",
+  subtitle: "Kata sandi, API key, catatan, gambar & dokumen aman — terenkripsi di perangkat ini, tanpa server.",
   badgeLocal: "Lokal · Terenkripsi",
   unsupportedTitle: "Brankas tersedia di aplikasi Windows & Android",
   unsupportedBody:
@@ -54,9 +54,43 @@ const id = {
   addLogin: "Login baru",
   addApiKey: "API key baru",
   addNote: "Catatan aman baru",
+  images: "Gambar",
+  addImage: "Gambar baru",
+  attachmentsLabel: "Gambar",
+  attachmentsHint: (max: number, mb: number) =>
+    `PNG, JPG, WebP, GIF, AVIF atau BMP · maks ${mb} MB per gambar · hingga ${max} gambar per item. Disimpan dalam kualitas asli dan terenkripsi.`,
+  pickImages: "Pilih gambar",
+  dropImages: "Tarik & lepas gambar ke sini",
+  openImage: (name: string) => `Buka gambar ${name}`,
+  saveImage: "Simpan salinan",
+  saveImageNote: "Salinan yang disimpan tidak terenkripsi.",
+  imageSaved: "Gambar disimpan.",
+  imageLoadFailed: "Gambar tidak dapat dibuka.",
+  imageLoading: "Membuka gambar…",
+  imageTooLarge: (name: string, mb: number) => `${name} lebih dari ${mb} MB.`,
+  imageUnsupported: (name: string) => `${name} bukan format gambar yang didukung.`,
+  imageCount: (n: number) => `${n} gambar`,
+  prevImage: "Gambar sebelumnya",
+  nextImage: "Gambar berikutnya",
+  documents: "Dokumen",
+  addDocument: "Dokumen baru",
+  filesLabel: "Lampiran",
+  filesHeading: "Berkas",
+  filesHint: (max: number, imageMb: number, fileMb: number) =>
+    `Berkas apa pun, maks ${fileMb} MB (gambar maks ${imageMb} MB) · hingga ${max} lampiran per item. Dienkripsi di perangkat ini; aplikasi tidak pernah membuka isinya.`,
+  pickFiles: "Pilih berkas",
+  dropFiles: "Tarik & lepas berkas atau gambar ke sini",
+  removeFile: (name: string) => `Hapus lampiran ${name}`,
+  saveFile: (name: string) => `Simpan salinan ${name}`,
+  fileSaved: "Berkas disimpan.",
+  fileTooLarge: (name: string, mb: number) => `${name} lebih dari ${mb} MB.`,
+  emptyFile: (name: string) => `${name} kosong.`,
+  tooManyFiles: (max: number) => `Maksimal ${max} lampiran per item.`,
+  fileCount: (n: number) => `${n} berkas`,
+  attachmentCount: (n: number) => `${n} lampiran`,
   lock: "Kunci",
   autoLockIn: "Terkunci otomatis dalam",
-  empty: "Belum ada item. Tambahkan login, API key, atau catatan aman pertamamu.",
+  empty: "Belum ada item. Tambahkan login, API key, catatan aman, gambar, atau dokumen pertamamu.",
   emptyFilter: "Tidak ada item yang cocok.",
   selectItem: "Pilih item untuk melihat detail.",
   username: "Username / email",
@@ -164,6 +198,7 @@ const id = {
       title: "Judul", username: "Username / email", password: "Password", secret: "API key / token",
       provider: "Penyedia", keyId: "Key ID", project: "Proyek", notes: "Catatan", body: "Isi catatan",
       expiresAt: "Kedaluwarsa", lastRotatedAt: "Terakhir dirotasi", rotateEveryDays: "Rotasi setiap (hari)",
+      attachments: "Lampiran",
     };
     const n = (field && names[field]) || "Isian ini";
     switch (reason) {
@@ -171,6 +206,10 @@ const id = {
       case "too_long": return `${n} terlalu panjang${limit ? ` (maksimal ${limit.toLocaleString("id-ID")} karakter)` : ""}. Persingkat atau pecah menjadi beberapa item.`;
       case "invalid_date": return `${n}: tanggal tidak valid.`;
       case "rotate_range": return "Interval rotasi harus antara 1 dan 3650 hari.";
+      case "too_large": return `Berkas terlalu besar${limit ? ` (maksimal ${Math.round(limit / 1_048_576)} MB)` : ""}.`;
+      case "too_many": return `Terlalu banyak lampiran${limit ? ` (maksimal ${limit} per item)` : ""}.`;
+      case "empty_file": return "Berkas kosong tidak bisa disimpan.";
+      case "unsupported_type": return "Format gambar tidak didukung. Pakai PNG, JPG, WebP, GIF, AVIF atau BMP.";
       default: return "Data belum valid. Periksa kembali isiannya.";
     }
   },
@@ -182,7 +221,7 @@ export type VaultCopy = typeof id;
 const en: VaultCopy = {
   ...id,
   title: "Vault",
-  subtitle: "Passwords, API keys & secure notes — encrypted on this device, no server.",
+  subtitle: "Passwords, API keys, secure notes, images & documents — encrypted on this device, no server.",
   badgeLocal: "Local · Encrypted",
   unsupportedTitle: "The Vault is available in the Windows & Android apps",
   unsupportedBody:
@@ -230,9 +269,43 @@ const en: VaultCopy = {
   addLogin: "New login",
   addApiKey: "New API key",
   addNote: "New secure note",
+  images: "Images",
+  addImage: "New image",
+  attachmentsLabel: "Images",
+  attachmentsHint: (max: number, mb: number) =>
+    `PNG, JPG, WebP, GIF, AVIF or BMP · up to ${mb} MB each · up to ${max} images per item. Kept at original quality, encrypted.`,
+  pickImages: "Choose images",
+  dropImages: "Drag & drop images here",
+  openImage: (name: string) => `Open image ${name}`,
+  saveImage: "Save a copy",
+  saveImageNote: "The saved copy is not encrypted.",
+  imageSaved: "Image saved.",
+  imageLoadFailed: "The image could not be opened.",
+  imageLoading: "Opening image…",
+  imageTooLarge: (name: string, mb: number) => `${name} is larger than ${mb} MB.`,
+  imageUnsupported: (name: string) => `${name} is not a supported image format.`,
+  imageCount: (n: number) => `${n} image${n === 1 ? "" : "s"}`,
+  prevImage: "Previous image",
+  nextImage: "Next image",
+  documents: "Documents",
+  addDocument: "New document",
+  filesLabel: "Attachments",
+  filesHeading: "Files",
+  filesHint: (max: number, imageMb: number, fileMb: number) =>
+    `Any file, up to ${fileMb} MB (images up to ${imageMb} MB) · up to ${max} attachments per item. Encrypted on this device; the app never opens their contents.`,
+  pickFiles: "Choose files",
+  dropFiles: "Drag & drop files or images here",
+  removeFile: (name: string) => `Remove attachment ${name}`,
+  saveFile: (name: string) => `Save a copy of ${name}`,
+  fileSaved: "File saved.",
+  fileTooLarge: (name: string, mb: number) => `${name} is larger than ${mb} MB.`,
+  emptyFile: (name: string) => `${name} is empty.`,
+  tooManyFiles: (max: number) => `At most ${max} attachments per item.`,
+  fileCount: (n: number) => `${n} file${n === 1 ? "" : "s"}`,
+  attachmentCount: (n: number) => `${n} attachment${n === 1 ? "" : "s"}`,
   lock: "Lock",
   autoLockIn: "Auto-locks in",
-  empty: "No items yet. Add your first login, API key or secure note.",
+  empty: "No items yet. Add your first login, API key, secure note, image or document.",
   emptyFilter: "No matching items.",
   selectItem: "Select an item to see details.",
   username: "Username / email",
@@ -339,6 +412,7 @@ const en: VaultCopy = {
       title: "Title", username: "Username / email", password: "Password", secret: "API key / token",
       provider: "Provider", keyId: "Key ID", project: "Project", notes: "Notes", body: "Note text",
       expiresAt: "Expires", lastRotatedAt: "Last rotated", rotateEveryDays: "Rotate every (days)",
+      attachments: "Attachments",
     };
     const n = (field && names[field]) || "This field";
     switch (reason) {
@@ -346,6 +420,10 @@ const en: VaultCopy = {
       case "too_long": return `${n} is too long${limit ? ` (maximum ${limit.toLocaleString("en-US")} characters)` : ""}. Shorten it or split it into several items.`;
       case "invalid_date": return `${n}: not a valid date.`;
       case "rotate_range": return "Rotation interval must be between 1 and 3650 days.";
+      case "too_large": return `File is too large${limit ? ` (maximum ${Math.round(limit / 1_048_576)} MB)` : ""}.`;
+      case "too_many": return `Too many attachments${limit ? ` (maximum ${limit} per item)` : ""}.`;
+      case "empty_file": return "An empty file cannot be stored.";
+      case "unsupported_type": return "Unsupported image format. Use PNG, JPG, WebP, GIF, AVIF or BMP.";
       default: return "Some data is not valid. Please check your entries.";
     }
   },

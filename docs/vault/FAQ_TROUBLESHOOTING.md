@@ -9,7 +9,13 @@ Tidak. Brankas tidak punya server. Semua enkripsi terjadi di perangkat dan data 
 Di web, server yang meng-host bisa mengirim JavaScript berbeda di tiap kunjungan, sehingga enkripsi lokal tidak bisa dipercaya. Pasang aplikasi Windows atau Android. Detail: ADR-004 di [ARCHITECTURE_VAULT_REMINDERS.md](../ARCHITECTURE_VAULT_REMINDERS.md).
 
 **Apakah ada sinkronisasi antar perangkat?**
-Tidak di v1. Ekspor `.fkvault` dari satu perangkat dan impor di perangkat lain.
+Ada sejak v0.3.1, langsung antar perangkat tanpa server. Lihat [sync/PANDUAN_PENGGUNA.md](../sync/PANDUAN_PENGGUNA.md). Cara lama juga tetap bisa: ekspor `.fkvault` lalu impor di perangkat lain.
+
+**Bisa menyimpan foto KTP atau dokumen PDF?**
+Bisa, mulai v0.4.1. Pakai item **Gambar** atau **Dokumen**, atau lampirkan ke item mana pun. Gambar maks 5 MB, berkas lain maks 25 MB, 20 lampiran per item. Semuanya dienkripsi dan ikut cadangan serta sinkronisasi. Lihat [PANDUAN_PENGGUNA.md](./PANDUAN_PENGGUNA.md#lampiran-gambar-dan-dokumen).
+
+**Kenapa PDF atau dokumen tidak bisa dibuka langsung di aplikasi?**
+Sengaja. Berkas selain gambar tidak pernah dibuka oleh aplikasi supaya berkas berbahaya tidak bisa menjalankan apa pun di dalam brankas. Tekan **Simpan salinan**, buka dengan aplikasi biasa, lalu hapus salinannya bila sudah tidak perlu (salinan itu tidak terenkripsi).
 
 **Apakah ini aman untuk menggantikan Bitwarden atau KeePassXC?**
 Belum bisa dijanjikan. Belum ada audit independen. Lihat batas perlindungan di [KEAMANAN.md](./KEAMANAN.md).
@@ -18,7 +24,7 @@ Belum bisa dijanjikan. Belum ada audit independen. Lihat batas perlindungan di [
 Klik ikon lonceng di bilah atas. Saat Brankas terbuka, API key yang kedaluwarsa/perlu rotasi dan password lemah dibuatkan pengingat bertulisan umum (tanpa nama layanan). Lihat [reminders/PANDUAN_PENGGUNA.md](../reminders/PANDUAN_PENGGUNA.md).
 
 **Bisa buka dengan sidik jari / Windows Hello?**
-Belum (M5). Saat ini hanya master password atau Recovery Key.
+Bisa, aktifkan di Alat & keamanan. Master password tetap diminta lagi setelah 7 hari.
 
 **iOS, macOS, Linux?**
 Belum didukung di v1.
@@ -28,6 +34,10 @@ Belum didukung di v1.
 | Gejala | Penyebab umum | Solusi |
 | :--- | :--- | :--- |
 | Halaman Brankas hanya menampilkan ajakan memasang aplikasi | Dibuka di web/PWA | Pakai aplikasi Windows/Android. Untuk pengembangan: `NEXT_PUBLIC_VAULT_DEV=1` dengan `npm run dev` |
+| "… bukan format gambar yang didukung" | Item Gambar hanya menerima PNG/JPEG/GIF/WebP/AVIF/BMP | Lampirkan berkas itu ke item **Dokumen** atau item lain |
+| "… lebih dari 5 MB" / "… lebih dari 25 MB" | Batas ukuran lampiran | Perkecil gambar (mis. alat Compress Image), atau pecah dokumen |
+| Gambar menampilkan ikon rusak | Lampiran hilang dari cadangan yang diimpor, atau record rusak | Impor ulang dari cadangan yang lebih lengkap; laporan impor menyebut lampiran yang hilang |
+| Brankas tidak bisa dibuka di perangkat lain setelah sinkron | Perangkat itu masih versi lama dan belum mengenal lampiran | Perbarui aplikasi di perangkat itu ke v0.4.1 |
 | "Too many attempts" saat membuka | Lebih dari 5 salah password; jeda 2^n detik (maks 5 menit) | Tunggu lalu coba lagi; atau pakai Recovery Key |
 | Lupa master password | — | Pakai "Pakai Recovery Key" di layar buka. Tanpa Recovery Key dan tanpa cadangan yang kamu ingat passwordnya, data tidak bisa dipulihkan |
 | Impor cadangan menolak | Master password yang dimasukkan bukan milik cadangan itu | Masukkan password yang berlaku **saat cadangan dibuat** |

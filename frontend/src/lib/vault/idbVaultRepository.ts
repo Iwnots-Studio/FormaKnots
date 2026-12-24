@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type { EncryptedRecord } from "./crypto/envelope";
 import type { Tombstone, VaultHeader } from "./crypto/format";
+import { ATTACHMENT_ID_PREFIX } from "./domain/attachments";
 import type { VaultRepository } from "./ports";
 
 /**
@@ -46,6 +47,20 @@ export class IdbVaultRepository implements VaultRepository {
 
   async listRecords(): Promise<EncryptedRecord[]> {
     return (await this.db()).getAll("items");
+  }
+
+  async listItemRecords(): Promise<EncryptedRecord[]> {
+    const db = await this.db();
+    // Attachment ids share one prefix, so they form a single contiguous key range that can be skipped.
+    const [before, after] = await Promise.all([
+      db.getAll("items", IDBKeyRange.upperBound(ATTACHMENT_ID_PREFIX, true)),
+      db.getAll("items", IDBKeyRange.lowerBound(`${ATTACHMENT_ID_PREFIX}\uffff`, true)),
+    ]);
+    return [...before, ...after];
+  }
+
+  async getRecord(id: string): Promise<EncryptedRecord | null> {
+    return (await (await this.db()).get("items", id)) ?? null;
   }
 
   async putRecord(record: EncryptedRecord): Promise<void> {

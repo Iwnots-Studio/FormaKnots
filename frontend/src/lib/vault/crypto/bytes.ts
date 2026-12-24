@@ -21,8 +21,11 @@ export function randomBytes(length: number): Bytes {
 }
 
 export function toB64(bytes: Uint8Array): string {
+  // Chunked: image attachments are megabytes, and one char at a time is slow there.
   let bin = "";
-  for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000) as unknown as number[]);
+  }
   return btoa(bin);
 }
 

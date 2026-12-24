@@ -2,8 +2,39 @@
 
 ## [Unreleased]
 
-### Changed
-- Release workflow moved to actions that run on Node 24: checkout v7, setup-node v7, setup-java v6, setup-python v7, upload-artifact v7, download-artifact v8 and setup-android v4. This clears the Node 20 and setup-java v4 deprecation warnings from the v0.4.0 build. npm caching stays off in the release jobs, which hold signing secrets.
+## [0.4.2] - 2026-12-17
+
+Release notes: [`releases/v0.4.2.md`](./releases/v0.4.2.md). All package versions aligned at 0.4.2 (web, desktop, mobile, backend); Android `versionCode` 7.
+
+### Added
+- **PDF Studio: edit existing text.** A new **Edit Text** tool outlines every line of original text on the page; click one to change its words, size, text colour or background colour, then export as usual.
+  - Runs in the browser. pdf.js reads the text lines (upright text only; rotated text is skipped), and pdf-lib bakes the edits into the source PDF before reorder, rotation, annotations and redactions are applied, so every Studio export path (local and worker) gets them.
+  - Text and background colours are sampled from the rendered page; the font is matched to the closest standard PDF font (Helvetica, Times or Courier, with bold/italic).
+  - The old text is covered, not removed from the file. The panel says so and points to Permanent Redact for removal. Characters the standard fonts cannot draw (outside WinAnsi) are listed before export and dropped.
+  - Scanned PDFs without a text layer show a hint to run OCR first.
+
+### Fixed
+- **PDF to Word keeps the layout of form-like pages.** Pages such as a report-card (rapor) signature page, with a two-column "label : value" header, a date line and signature blocks, no longer come out scrambled: right-column text stays in the right column, a date line stays whole, each underlined name stays above its NIP line, and no stray `|` characters appear.
+  - The worker now checks each page. Sparse pages built from positioned text (several lines split into columns, little running prose, no table grid, no large or inline images) are written by a new layout writer: one paragraph per visual line, each text piece on a tab stop at its exact position, exact line heights, underlines and horizontal rules kept, and small images such as stamps or signature scans placed behind the text at their position. The result is still plain, editable Word text.
+  - Other pages (prose, bordered tables, scans) still go through pdf2docx, and a PDF that mixes both kinds gets both in one DOCX.
+
+## [0.4.1] - 2026-12-13
+
+Release notes: [`releases/v0.4.1.md`](./releases/v0.4.1.md). All package versions aligned at 0.4.1 (web, desktop, mobile, backend); Android `versionCode` 6. Vault docs updated ([`vault/`](./vault/README.md)).
+
+### Added
+- **Vault images**: every vault item (login, API key, secure note) can carry up to 20 images, and a new **Image** item type (with its own "Images" filter tab and "New image" menu entry) holds ID-card scans, backup QR codes and the like.
+  - Originals are kept as-is (no re-encoding), up to 5 MB each. PNG, JPEG, GIF, WebP, AVIF and BMP, detected from the file's magic bytes; SVG and HEIC are refused.
+  - Each image is its own AES-256-GCM record (`att_<uuid>`, per-record HKDF key, AAD bound to id + rev) in the existing `items` store, so `.fkvault` backups and device sync carry it without any format change. Unlock skips image records by key range; an image is decrypted only when its item is opened, shown through a `blob:` URL that is revoked on close or lock.
+  - Removing an image from an item, or deleting the item, tombstones the image records in the same transaction. Importing a backup re-encrypts referenced images under this vault's key.
+  - "Save a copy" in the image viewer writes the plaintext image through `saveExportedBlob()` (never `addHistoryEntry`) and says that the copy is unencrypted.
+- **Vault documents and files**: attachments are no longer limited to images. Any file (PDF, Office, CSV, archives…) up to 25 MB can be attached to any item, and a new **Document** item type has its own "Documents" tab and "New document" menu entry. Up to 20 attachments per item in total.
+  - Same storage as images: one AES-256-GCM `att_` record per file, decrypted only when the user saves a copy, carried by backups and sync unchanged.
+  - Files are opaque: the app never opens, previews or executes them; the only action is "Save a copy" (through `saveExportedBlob()`, with the unencrypted-copy note). Only bytes sniffed as PNG/JPEG/GIF/WebP/AVIF/BMP are ever rendered; a non-image that claims an image type is stored as `application/octet-stream`. Image items still accept images only.
+  - Empty files are refused.
+
+### Notes
+- Update every synced device before syncing a vault that has images or documents: an older app version cannot read attachment records, Image items or Document items and fails to open such a vault.
 
 ## [0.4.0] - 2026-12-08
 
@@ -56,8 +87,8 @@ Release notes: [`releases/v0.3.1.md`](./releases/v0.3.1.md). Docs: [`updates/`](
 - Documentation: [`updates/`](./updates/README.md) rewritten for 0.3.1 (user guide, developer guide including signing-key creation, test guide, ADR-007).
 
 - **Sync pairing, easier on the user** (ADR-005 addendum, [`sync/ARCHITECTURE_SYNC.md`](./sync/ARCHITECTURE_SYNC.md) section 5):
-  - Pairing codes are ~3.5x shorter: new compact `FK3.` (offer, ~170 chars) and `FK4.` (reply, ~120 chars) replace the ~600-char deflated-SDP codes. Old `FK1.`/`FK2.` codes can still be read.
-  - The pairing window is 10 minutes (was 30 seconds counted from the first QR, which also had to cover both scans). A separate "code expired" message; real network failures still fail fast.
+  - Pairing codes are ~6x shorter: new compact `FK5.` (offer, 95 chars measured) and `FK6.` (reply, 84 chars) replace the ~600-char deflated-SDP codes (ICE credentials are derived from the one-time secret instead of being sent; secret 16 bytes, reply tag 64 bit, candidates pruned to IPv4, else mDNS, else IPv6). A 6-8 digit OTP-style code is not possible without a relay server (the DTLS fingerprint alone is 256 bits), so it was not built. Old `FK1.`/`FK2.` codes can still be read; a v0.3.0 device cannot read `FK5.`/`FK6.` and must be updated.
+  - The pairing window is 30 minutes (was 30 seconds counted from the first QR, which also had to cover both scans; a first 10-minute window still expired on phones because switching apps counts). A separate "code expired" message; real network failures still fail fast.
   - The camera is on demand: the device that shows the QR never opens it; phones scan with it automatically, laptops start it with a button and get a camera picker when several exist. Permission wait raised from 10 to 60 s and no longer blocks pasting.
   - Laptop/PC flow no longer needs scanning back: paste the short reply code (webcam scan stays optional). Still serverless; a true single-scan flow would need a relay or a local listener and was rejected (ADR-005 addendum).
   - Tests: compact-code round trips with real Chromium SDP, tamper/injection/mutation checks, pairing-window fake-timer tests, real two-context WebRTC e2e (3 tests incl. camera-on-demand + picker).
