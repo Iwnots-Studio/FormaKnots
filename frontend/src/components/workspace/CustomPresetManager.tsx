@@ -42,12 +42,12 @@ export function CustomPresetManager({
   };
 
   return (
-    <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60">
-      <p className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+    <div className="@container mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+      <p className="text-[13px] font-semibold text-slate-700 dark:text-slate-300">
         {t.savedPresetsLabel}
       </p>
 
-      <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+      <div className="mt-2.5 flex flex-col gap-2 @sm:flex-row">
         <input
           type="text"
           value={presetName}

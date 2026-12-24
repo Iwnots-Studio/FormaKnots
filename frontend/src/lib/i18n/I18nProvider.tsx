@@ -42,11 +42,8 @@ export function AppPrefsProvider({ children }: { children: React.ReactNode }) {
       if (savedLocale === "en" || savedLocale === "id") {
         setLocaleState(savedLocale);
       }
-      const savedTheme = localStorage.getItem("formaknot_theme");
-      if (savedTheme === "dark" || savedTheme === "light") {
-        setTheme(savedTheme);
-        document.documentElement.classList.toggle("dark", savedTheme === "dark");
-      }
+      // The pre-paint script in app/layout.tsx already resolved the theme class.
+      setTheme(document.documentElement.classList.contains("dark") ? "dark" : "light");
       const savedStrict = localStorage.getItem("formaknot_strict_privacy");
       if (savedStrict === "true") {
         setStrictBrowserOnlyState(true);

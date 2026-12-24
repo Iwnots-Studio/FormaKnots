@@ -1,8 +1,10 @@
 import { validateTotpConfig } from "../crypto/totp";
 import { sanitizeEnvVarName } from "./providerDetect";
-import type { ApiKeyEnvironment, ApiKeyItem, ItemDraft, ItemSummary, VaultItem } from "./types";
+import type { ApiKeyEnvironment, ApiKeyItem, AttachmentRef, ItemDraft, ItemSummary, VaultItem } from "./types";
 
-export type ValidationReason = "required" | "too_long" | "invalid_date" | "rotate_range" | "unknown_kind";
+export type ValidationReason =
+  | "required" | "too_long" | "invalid_date" | "rotate_range" | "unknown_kind"
+  | "too_large" | "too_many" | "unsupported_type" | "empty_file";
 
 export class VaultValidationError extends Error {
   constructor(
@@ -45,6 +47,22 @@ function urls(v: unknown): string[] {
   return v.map((u) => String(u).trim()).filter(Boolean).slice(0, 10).map((u) => u.slice(0, 2_000));
 }
 
+/** Refs are built by the service (domain/attachments.ts); here only their shape is enforced. */
+function attachmentRefs(v: unknown): AttachmentRef[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out = v
+    .filter((r): r is AttachmentRef => {
+      const x = r as Partial<AttachmentRef> | null;
+      return Boolean(x) && typeof x?.id === "string" && typeof x.name === "string" && typeof x.mime === "string" &&
+        Number.isInteger(x.size) && typeof x.addedAt === "string";
+    })
+    .map((r) => ({
+      id: r.id, name: r.name, mime: r.mime, size: r.size, addedAt: r.addedAt,
+      ...(r.width ? { width: r.width } : {}), ...(r.height ? { height: r.height } : {}),
+    }));
+  return out.length > 0 ? out : undefined;
+}
+
 /**
  * Normalise a draft from the UI into a complete item. `previous` is the stored version when editing,
  * used to keep createdAt and to bump passwordChangedAt only when the password really changed.
@@ -56,6 +74,7 @@ export function normalizeDraft(draft: ItemDraft, id: string, now: string, previo
     tags: tags(draft.tags),
     favorite: Boolean(draft.favorite),
     notes: str(draft.notes, "notes", MAX.note) || undefined,
+    attachments: attachmentRefs(draft.attachments),
     createdAt: previous?.createdAt ?? now,
     updatedAt: now,
   };
@@ -97,6 +116,12 @@ export function normalizeDraft(draft: ItemDraft, id: string, now: string, previo
     }
     case "note":
       return { ...base, kind: "note", body: str(draft.body, "body", MAX.note) };
+    case "image":
+      if (!base.attachments) throw new VaultValidationError("attachments", "Add at least one image.", "required");
+      return { ...base, kind: "image" };
+    case "file":
+      if (!base.attachments) throw new VaultValidationError("attachments", "Add at least one file.", "required");
+      return { ...base, kind: "file" };
     default:
       throw new VaultValidationError("kind", "Unknown item type.", "unknown_kind");
   }
@@ -116,6 +141,7 @@ export function toSummary(item: VaultItem): ItemSummary {
     favorite: item.favorite,
     updatedAt: item.updatedAt,
     hasNotes: Boolean(item.notes),
+    ...(item.attachments?.length ? { attachments: item.attachments } : {}),
   };
   if (item.kind === "login") {
     let host = "";

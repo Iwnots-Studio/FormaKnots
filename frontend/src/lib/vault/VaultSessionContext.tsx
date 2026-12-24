@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { onAppBackgroundChange } from "@/lib/platform/appLifecycle";
 import { clearQuickKey, openQuickKey, quickFailuresExceeded, sealQuickKey } from "@/lib/platform/quickUnlock";
+import type { NewAttachment } from "./domain/attachments";
 import type { AuditFinding } from "./domain/audit";
 import type { ItemDraft, ItemSummary, SecretField, VaultItem } from "./domain/types";
 import { isVaultSupported } from "./featureFlag";
@@ -59,11 +60,14 @@ interface VaultSessionValue {
   disableQuick: () => Promise<void>;
   /** Prompts for fingerprint / Windows Hello. Throws VaultRpcError("quick_unavailable") when it did not work. */
   unlockWithQuick: (reason: string) => Promise<void>;
-  upsert: (draft: ItemDraft) => Promise<ItemSummary>;
+  /** `added`: new images to encrypt and attach; `draft.attachments` lists the existing ones to keep. */
+  upsert: (draft: ItemDraft, added?: NewAttachment[]) => Promise<ItemSummary>;
   remove: (id: string) => Promise<void>;
   markRotated: (id: string) => Promise<void>;
   getSecret: (id: string, field: SecretField) => Promise<string>;
   getItem: (id: string) => Promise<VaultItem>;
+  /** One decrypted image (explicit user action: the item is open). */
+  getAttachment: (attachmentId: string) => Promise<{ name: string; mime: string; bytes: Uint8Array }>;
   totp: (id: string) => Promise<{ code: string; secondsRemaining: number; period: number } | null>;
   changePassword: (proof: { password: string } | { recoveryKey: string }, next: string) => Promise<void>;
   rotateRecovery: (password: string) => Promise<string>;
@@ -212,6 +216,7 @@ export function VaultSessionProvider({ children }: { children: React.ReactNode }
   // and, for the editor, reloads the saved item over what the user is typing.
   const getSecret = useCallback((id: string, field: SecretField) => client().call("getSecret", id, field), [client]);
   const getItem = useCallback((id: string) => client().call("getItem", id), [client]);
+  const getAttachment = useCallback((attachmentId: string) => client().call("getAttachment", attachmentId), [client]);
   const totp = useCallback((id: string) => client().call("totp", id), [client]);
   const quickStatus = useCallback(() => client().call("quickStatus"), [client]);
 
@@ -303,8 +308,8 @@ export function VaultSessionProvider({ children }: { children: React.ReactNode }
           throw err;
         }
       },
-      upsert: async (draft) => {
-        const s = await client().call("upsert", draft);
+      upsert: async (draft, added = []) => {
+        const s = await client().call("upsert", draft, added);
         await refreshLists();
         return s;
       },
@@ -318,6 +323,7 @@ export function VaultSessionProvider({ children }: { children: React.ReactNode }
       },
       getSecret,
       getItem,
+      getAttachment,
       totp,
       changePassword: async (proof, next) => {
         await client().call("changePassword", proof, next);
@@ -347,7 +353,7 @@ export function VaultSessionProvider({ children }: { children: React.ReactNode }
       },
     }),
     [phase, summaries, findings, corruptIds, autoLockMinutes, clipboardSeconds, lockDeadline, throttledUntil,
-      refreshStatus, client, getSecret, getItem, totp, quickStatus, applyUnlock, guardThrottle, registerFailure, lock, touch, refreshLists, clearState]
+      refreshStatus, client, getSecret, getItem, getAttachment, totp, quickStatus, applyUnlock, guardThrottle, registerFailure, lock, touch, refreshLists, clearState]
   );
 
   return <VaultSessionContext.Provider value={value}>{children}</VaultSessionContext.Provider>;

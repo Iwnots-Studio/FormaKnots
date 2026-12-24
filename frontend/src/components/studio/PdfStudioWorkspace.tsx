@@ -17,6 +17,7 @@ import {
   RotateCw,
   ShieldAlert,
   ShieldCheck,
+  TextCursorInput,
   Trash2,
   Type,
   ZoomIn,
@@ -44,6 +45,10 @@ import {
 } from "@/components/shared/OperationProgressBar";
 import { PdfSlidesPreviewStage } from "@/components/shared/PdfSlidesPreviewStage";
 import { computeFittedBox } from "@/components/shared/ZoomablePreviewFrame";
+import { applyTextEditsToFile } from "@/lib/pdf-edit/applyTextEdits";
+import { usePdfTextEdits } from "./usePdfTextEdits";
+import { StudioTextEditLayer } from "./StudioTextEditLayer";
+import { StudioTextEditPanel } from "./StudioTextEditPanel";
 
 interface PageThumb {
   origPageNum: number;
@@ -58,7 +63,9 @@ export function PdfStudioWorkspace() {
   const [thumbs, setThumbs] = useState<PageThumb[]>([]);
   const [rotations, setRotations] = useState<Record<number, number>>({});
   const [activeSlot, setActiveSlot] = useState(0);
-  const [activeTool, setActiveTool] = useState<"select" | "text" | "sign" | "redact">("text");
+  const [activeTool, setActiveTool] = useState<
+    "select" | "text" | "editText" | "sign" | "redact"
+  >("text");
   const [textInput, setTextInput] = useState("Approved by FormaKnot");
   const [textSize, setTextSize] = useState(14);
   const [textColor, setTextColor] = useState("#2563EB");
@@ -79,6 +86,15 @@ export function PdfStudioWorkspace() {
   const canvasBoxRef = useRef<HTMLDivElement>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const pdfDocRef = useRef<any>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [pdfDocForEdit, setPdfDocForEdit] = useState<any>(null);
+  const activeOrigPage = thumbs[activeSlot]?.origPageNum ?? null;
+  const textEdits = usePdfTextEdits(
+    thumbs.length > 0 ? pdfDocForEdit : null,
+    activeOrigPage,
+    activeOrigPage !== null ? rotations[activeOrigPage] || 0 : 0
+  );
+  const resetTextEdits = textEdits.reset;
 
   const renderPageToDataUrl = async (origPageNum: number, extraRotation: number): Promise<string> => {
     const doc = pdfDocRef.current;
@@ -104,6 +120,7 @@ export function PdfStudioWorkspace() {
     setRedactions([]);
     setSelection(null);
     setRotations({});
+    resetTextEdits();
     setStudioProgress({
       percent: 8,
       currentFileIndex: 1,
@@ -116,6 +133,7 @@ export function PdfStudioWorkspace() {
       pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
       const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
       pdfDocRef.current = doc;
+      setPdfDocForEdit(doc);
       const items: PageThumb[] = [];
       for (let p = 1; p <= doc.numPages; p++) {
         const page = await doc.getPage(p);
@@ -153,7 +171,7 @@ export function PdfStudioWorkspace() {
     } finally {
       setLoadingPdf(false);
     }
-  }, [locale]);
+  }, [locale, resetTextEdits]);
 
   useEffect(() => {
     const firstPdf = stagedFiles.find((f) => f.name.toLowerCase().endsWith(".pdf"));
@@ -331,6 +349,10 @@ export function PdfStudioWorkspace() {
       setSelection(null);
       return;
     }
+    if (activeTool === "editText") {
+      void textEdits.selectRun(null);
+      return;
+    }
 
     const rect = e.currentTarget.getBoundingClientRect();
     const x = Math.max(0.02, Math.min(0.85, (e.clientX - rect.left) / rect.width));
@@ -406,6 +428,9 @@ export function PdfStudioWorkspace() {
     });
     try {
       const pageOrder = thumbs.map((t) => t.origPageNum);
+      // Original-text edits are baked into the source first, so reorder,
+      // rotation, annotations and redactions all apply on top of them.
+      const sourceFile = await applyTextEditsToFile(pdfFile, textEdits.changedEdits);
       let finalBlob: Blob;
       let engine = "browser-pdf-lib";
 
@@ -423,13 +448,13 @@ export function PdfStudioWorkspace() {
         const blob =
           redactions.length > 0
             ? await exportStudioPdfWithRedactionsInBrowser(
-                pdfFile,
+                sourceFile,
                 pageOrder,
                 rotations,
                 annotations,
                 redactions
               )
-            : await exportStudioPdfInBrowser(pdfFile, pageOrder, rotations, annotations);
+            : await exportStudioPdfInBrowser(sourceFile, pageOrder, rotations, annotations);
         setStudioProgress({
           percent: 100,
           currentFileIndex: 1,
@@ -442,7 +467,7 @@ export function PdfStudioWorkspace() {
 
       if (redactions.length > 0 && !preferLocalEngine) {
         const fd = new FormData();
-        fd.append("file", pdfFile);
+        fd.append("file", sourceFile);
         fd.append("page_order_json", JSON.stringify(pageOrder));
         fd.append("rotations_json", JSON.stringify(rotations));
         fd.append(
@@ -470,7 +495,7 @@ export function PdfStudioWorkspace() {
             "/api/v1/pdf/studio-export",
             fd,
             `${pdfFile.name.replace(/\.pdf$/i, "")}_edited.pdf`,
-            pdfFile.size,
+            sourceFile.size,
             (info) =>
               setStudioProgress({
                 percent: info.percent,
@@ -550,8 +575,8 @@ export function PdfStudioWorkspace() {
           </div>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
             {locale === "id"
-              ? "Atur urutan halaman, putar, hapus, tambah teks, tanda tangan digital (eSign), dan redaksi permanen."
-              : "Reorder pages, rotate, delete, place text, draw/upload eSign signatures, and permanently redact regions."}
+              ? "Atur urutan halaman, putar, hapus, edit teks asli, tambah teks, tanda tangan digital (eSign), dan redaksi permanen."
+              : "Reorder pages, rotate, delete, edit existing text, place text, draw/upload eSign signatures, and permanently redact regions."}
           </p>
         </div>
 
@@ -569,7 +594,7 @@ export function PdfStudioWorkspace() {
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-orange-700 px-4 text-sm font-semibold text-white hover:bg-orange-800"
+            className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700"
           >
             <FolderUp className="h-4 w-4" />
             {pdfFile ? "Change PDF" : "Open PDF"}
@@ -770,6 +795,22 @@ export function PdfStudioWorkspace() {
               </button>
               <button
                 type="button"
+                onClick={() => {
+                  setActiveTool("editText");
+                  setSelection(null);
+                }}
+                aria-pressed={activeTool === "editText"}
+                className={`inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
+                  activeTool === "editText"
+                    ? "border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"
+                    : "border-slate-200 dark:border-slate-700"
+                }`}
+              >
+                <TextCursorInput className="h-3.5 w-3.5" />
+                {locale === "id" ? "Edit Teks" : "Edit Text"}
+              </button>
+              <button
+                type="button"
                 onClick={() => setActiveTool("text")}
                 className={`inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
                   activeTool === "text"
@@ -848,6 +889,7 @@ export function PdfStudioWorkspace() {
                 onClick={() => {
                   setAnnotations((prev) => prev.filter((a) => a.page !== activeSlot + 1));
                   setRedactions((prev) => prev.filter((r) => r.page !== activeSlot + 1));
+                  textEdits.clearPageEdits(activeThumb.origPageNum);
                   setSelection(null);
                 }}
                 className="ml-auto inline-flex min-h-[40px] cursor-pointer items-center gap-1 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
@@ -1090,7 +1132,21 @@ export function PdfStudioWorkspace() {
               </div>
             )}
 
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            {activeTool === "editText" && !selectedAnn && (
+              <StudioTextEditPanel
+                locale={locale}
+                loading={textEdits.loading}
+                runCount={textEdits.runs.length}
+                changedCount={textEdits.changedEdits.length}
+                extractFailed={textEdits.extractError !== null}
+                edit={textEdits.selectedEdit}
+                onChange={textEdits.updateEdit}
+                onRevert={textEdits.revertEdit}
+                onDone={() => void textEdits.selectRun(null)}
+              />
+            )}
+
+            <p className={`text-xs text-slate-500 dark:text-slate-400 ${activeTool === "editText" ? "hidden" : ""}`}>
               {activeTool === "select"
                 ? locale === "id"
                   ? "Klik item untuk pilih, seret untuk pindah, tarik sudut untuk resize, tarik tombol atas untuk rotate, atau klik 2x teks untuk edit langsung."
@@ -1107,7 +1163,9 @@ export function PdfStudioWorkspace() {
                   ref={canvasBoxRef}
                   onClick={handleCanvasClick}
                   className={`relative inline-block rounded border border-slate-300 bg-white shadow-sm ${
-                    activeTool === "select" ? "cursor-default" : "cursor-crosshair"
+                    activeTool === "select" || activeTool === "editText"
+                    ? "cursor-default"
+                    : "cursor-crosshair"
                   }`}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1137,6 +1195,18 @@ export function PdfStudioWorkspace() {
                         ? "block max-w-none select-none object-contain"
                         : "block max-h-[700px] max-w-full h-auto w-auto select-none object-contain"
                     }
+                  />
+
+                  <StudioTextEditLayer
+                    canvasRef={canvasBoxRef}
+                    runs={textEdits.runs}
+                    geometry={textEdits.geometry}
+                    edits={textEdits.edits}
+                    isChanged={textEdits.isChanged}
+                    selectedRunId={textEdits.selectedRunId}
+                    interactive={activeTool === "editText"}
+                    locale={locale}
+                    onSelectRun={(run) => void textEdits.selectRun(run)}
                   />
 
                   <StudioCanvasOverlays

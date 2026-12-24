@@ -27,6 +27,7 @@ from reportlab.pdfgen import canvas
 from omniforge.capabilities import detect_capabilities
 from omniforge.exceptions import ProcessingError, ValidationError
 from omniforge.schemas import DocumentConvertOptions
+from omniforge.services.pdf_form_layout import analyze_form_page, write_form_page
 from omniforge.services.pdf_service import open_fitz_pdf, parse_page_ranges
 from omniforge.utils.subprocess_runner import run_command
 
@@ -279,16 +280,41 @@ async def convert_to_pdf(
     return "reportlab_fallback"
 
 
-def _pdf_to_docx_sync(input_path: Path, output_path: Path, page_range: str) -> None:
+def _pdf_to_docx_sync(input_path: Path, output_path: Path, page_range: str) -> str:
+    """Convert PDF pages to DOCX and return the engine label.
+
+    Form-like pages (label : value headers, signature blocks, other column layouts
+    built from positioned text) go through the position-faithful writer in
+    ``pdf_form_layout``; every other page keeps pdf2docx's reflowing layout.
+    """
     doc = open_fitz_pdf(input_path)
-    total = len(doc)
-    doc.close()
-    indices = parse_page_ranges(page_range, total)
+    try:
+        indices = parse_page_ranges(page_range, len(doc))
+        form_layouts = {
+            idx: layout for idx in indices if (layout := analyze_form_page(doc[idx])) is not None
+        }
+    finally:
+        doc.close()
+
+    flow_pages = [idx for idx in indices if idx not in form_layouts]
     cv = Pdf2DocxConverter(str(input_path))
     try:
-        cv.convert(str(output_path), pages=indices)
+        if not form_layouts:
+            cv.convert(str(output_path), pages=indices)
+            return "pdf2docx"
+        if flow_pages:
+            cv.parse(pages=flow_pages, **cv.default_settings)
+        out_doc = DocxDocument()
+        for idx in indices:
+            layout = form_layouts.get(idx)
+            if layout is not None:
+                write_form_page(out_doc, layout)
+            elif cv.pages[idx].finalized:
+                cv.pages[idx].make_docx(out_doc)
+        out_doc.save(str(output_path))
     finally:
         cv.close()
+    return "pdf2docx+form_layout" if flow_pages else "form_layout"
 
 
 def _pdf_to_spreadsheet_sync(
@@ -499,8 +525,9 @@ async def convert_document(
 
     if ext == ".pdf":
         if target == "docx":
-            await asyncio.to_thread(_pdf_to_docx_sync, input_path, output_path, options.page_range)
-            return "pdf2docx"
+            return await asyncio.to_thread(
+                _pdf_to_docx_sync, input_path, output_path, options.page_range
+            )
         if target in {"xlsx", "csv"}:
             await asyncio.to_thread(
                 _pdf_to_spreadsheet_sync, input_path, output_path, target, options.page_range

@@ -139,6 +139,34 @@ export function getSeoGuideForTool(tool: ToolDefinition): ToolSeoGuide {
     answerId: `Ya. FormaKnot bebas batasan paywall harian maupun kunci batch. ${privacyId}`,
   };
 
+  // Generators (calendars, paper, QR…) take no upload: describe settings → make → save instead.
+  if (!tool.acceptedExtensions.length) {
+    return {
+      howToStepsEn: [
+        "Choose what to make and fill in the settings on the right. No file upload is needed.",
+        "Switch to Advanced for paper size, colours and fine spacing.",
+        "Press Make the file, check the preview, then download the print-ready PDF.",
+      ],
+      howToStepsId: [
+        "Pilih yang ingin dibuat lalu isi pengaturan di kanan. Tidak perlu mengunggah file.",
+        "Buka tab Lanjutan untuk ukuran kertas, warna dan jarak yang lebih detail.",
+        "Tekan Buat file, cek pratinjau, lalu unduh PDF siap cetak.",
+      ],
+      parameterNotesEn: ["Input: settings only, nothing is uploaded.", `Execution engine: ${privacyEn}`, "Output: vector PDF that stays sharp at any print size."],
+      parameterNotesId: ["Masukan: hanya pengaturan, tidak ada yang diunggah.", `Mesin eksekusi: ${privacyId}`, "Hasil: PDF vektor yang tetap tajam di ukuran cetak berapa pun."],
+      faqs: [
+        ...(SPECIFIC_FAQS[tool.slug] ?? []),
+        {
+          questionEn: `Will ${tool.title.en} print at the right size?`,
+          questionId: `Apakah hasil ${tool.title.id} tercetak di ukuran yang benar?`,
+          answerEn: "Yes, if you print at 100% (\"Actual size\") rather than \"Fit to page\". Sizes are set in millimetres or inches and drawn as vectors.",
+          answerId: "Ya, asalkan dicetak 100% (\"Ukuran sebenarnya\"), bukan \"Sesuaikan halaman\". Ukuran diatur dalam milimeter atau inci dan digambar sebagai vektor.",
+        },
+        privacyFaq,
+      ],
+    };
+  }
+
   return {
     howToStepsEn: [
       `Drop one or more ${tool.acceptedExtensions.join(", ")} files into the dropzone above.`,

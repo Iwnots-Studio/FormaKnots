@@ -135,7 +135,12 @@ export function BeforeAfterInspector({
         </div>
       </div>
 
-      {/* Size Metrics Bar */}
+      {/* Size Metrics Bar (generators have no input, so only the output size is shown) */}
+      {item.originalBytes === 0 ? (
+        <p className="mt-4 rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 text-[13px] text-fg-muted">
+          {t.outputLabel}: <span className="font-mono font-semibold text-fg">{formatBytes(item.outputBytes)}</span>
+        </p>
+      ) : (
       <div className="mt-4 grid grid-cols-3 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-center dark:border-slate-800 dark:bg-slate-950/60">
         <div>
           <p className="text-[11px] font-medium uppercase text-slate-500 dark:text-slate-400">
@@ -162,6 +167,7 @@ export function BeforeAfterInspector({
           </p>
         </div>
       </div>
+      )}
 
       {item.targetReached !== null && (
         <div

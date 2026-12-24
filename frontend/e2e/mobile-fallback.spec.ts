@@ -157,6 +157,6 @@ test.describe("Mobile & Offline Worker On-Device Fallback", () => {
 
     await page.goto("/privacy");
     await expect(page.getByText(/Folder Simpan Unduhan Android|Android Download Save Folder/i)).toBeVisible();
-    await expect(page.getByText("Download/FormaKnot").first()).toBeVisible();
+    await expect(page.locator("main").getByText("Download/FormaKnot").first()).toBeVisible();
   });
 });

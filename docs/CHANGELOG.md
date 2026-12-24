@@ -2,9 +2,76 @@
 
 ## [Unreleased]
 
-## [0.3.1] - not yet released
+## [0.4.2] - 2026-12-17
 
-Release notes (draft): [`releases/v0.3.1.md`](./releases/v0.3.1.md). Docs: [`updates/`](./updates/README.md). All package versions aligned at 0.3.1 (web, desktop, mobile, backend); Android `versionCode` 4.
+Release notes: [`releases/v0.4.2.md`](./releases/v0.4.2.md). All package versions aligned at 0.4.2 (web, desktop, mobile, backend); Android `versionCode` 7.
+
+### Added
+- **PDF Studio: edit existing text.** A new **Edit Text** tool outlines every line of original text on the page; click one to change its words, size, text colour or background colour, then export as usual.
+  - Runs in the browser. pdf.js reads the text lines (upright text only; rotated text is skipped), and pdf-lib bakes the edits into the source PDF before reorder, rotation, annotations and redactions are applied, so every Studio export path (local and worker) gets them.
+  - Text and background colours are sampled from the rendered page; the font is matched to the closest standard PDF font (Helvetica, Times or Courier, with bold/italic).
+  - The old text is covered, not removed from the file. The panel says so and points to Permanent Redact for removal. Characters the standard fonts cannot draw (outside WinAnsi) are listed before export and dropped.
+  - Scanned PDFs without a text layer show a hint to run OCR first.
+
+### Fixed
+- **PDF to Word keeps the layout of form-like pages.** Pages such as a report-card (rapor) signature page, with a two-column "label : value" header, a date line and signature blocks, no longer come out scrambled: right-column text stays in the right column, a date line stays whole, each underlined name stays above its NIP line, and no stray `|` characters appear.
+  - The worker now checks each page. Sparse pages built from positioned text (several lines split into columns, little running prose, no table grid, no large or inline images) are written by a new layout writer: one paragraph per visual line, each text piece on a tab stop at its exact position, exact line heights, underlines and horizontal rules kept, and small images such as stamps or signature scans placed behind the text at their position. The result is still plain, editable Word text.
+  - Other pages (prose, bordered tables, scans) still go through pdf2docx, and a PDF that mixes both kinds gets both in one DOCX.
+
+## [0.4.1] - 2026-12-13
+
+Release notes: [`releases/v0.4.1.md`](./releases/v0.4.1.md). All package versions aligned at 0.4.1 (web, desktop, mobile, backend); Android `versionCode` 6. Vault docs updated ([`vault/`](./vault/README.md)).
+
+### Added
+- **Vault images**: every vault item (login, API key, secure note) can carry up to 20 images, and a new **Image** item type (with its own "Images" filter tab and "New image" menu entry) holds ID-card scans, backup QR codes and the like.
+  - Originals are kept as-is (no re-encoding), up to 5 MB each. PNG, JPEG, GIF, WebP, AVIF and BMP, detected from the file's magic bytes; SVG and HEIC are refused.
+  - Each image is its own AES-256-GCM record (`att_<uuid>`, per-record HKDF key, AAD bound to id + rev) in the existing `items` store, so `.fkvault` backups and device sync carry it without any format change. Unlock skips image records by key range; an image is decrypted only when its item is opened, shown through a `blob:` URL that is revoked on close or lock.
+  - Removing an image from an item, or deleting the item, tombstones the image records in the same transaction. Importing a backup re-encrypts referenced images under this vault's key.
+  - "Save a copy" in the image viewer writes the plaintext image through `saveExportedBlob()` (never `addHistoryEntry`) and says that the copy is unencrypted.
+- **Vault documents and files**: attachments are no longer limited to images. Any file (PDF, Office, CSV, archives…) up to 25 MB can be attached to any item, and a new **Document** item type has its own "Documents" tab and "New document" menu entry. Up to 20 attachments per item in total.
+  - Same storage as images: one AES-256-GCM `att_` record per file, decrypted only when the user saves a copy, carried by backups and sync unchanged.
+  - Files are opaque: the app never opens, previews or executes them; the only action is "Save a copy" (through `saveExportedBlob()`, with the unencrypted-copy note). Only bytes sniffed as PNG/JPEG/GIF/WebP/AVIF/BMP are ever rendered; a non-image that claims an image type is stored as `application/octet-stream`. Image items still accept images only.
+  - Empty files are refused.
+
+### Notes
+- Update every synced device before syncing a vault that has images or documents: an older app version cannot read attachment records, Image items or Document items and fails to open such a vault.
+
+## [0.4.0] - 2026-12-08
+
+Release notes: [`releases/v0.4.0.md`](./releases/v0.4.0.md). All package versions aligned at 0.4.0 (web, desktop, mobile, backend); Android `versionCode` 5; service-worker cache `formaknot-shell-v4`.
+
+### Added
+- **Redesign**: a warm "paper desk" look with light and dark themes and Plus Jakarta Sans. The home page now asks "What do you want to do?" with plain-language intents. New hubs at `/print`, `/make` and `/scan`, and a bottom tab bar on phones. The tool workspace has three panes, Add, Adjust and Save steps, and a Simple/Advanced inspector.
+- **Print Studio** (from the earlier redesign branch, merged onto main):
+  - Layouts: n-up, step & repeat, cut & stack, booklets with creep, poster tiling and folds.
+  - Print marks and bleed: crop and registration marks, colour bars, mirror or stretch bleed.
+  - Die-cut CutContour lines, contact sheets, and an output folder picker for web and desktop.
+  - The worker has a fallback renderer.
+- **Kit framework** (`lib/kit/`): declarative tools that plug into the shared workspace.
+  - **Acrobat-style pack (14 tools)**: Headers & Footers, Bates numbering, Bookmarks, Insert/Replace and Extract pages, Crop, Rotate, Background, Stamps, Flatten, Sanitize, Attachments, Remove blank pages, and Redact by Search. Redact by Search runs on the worker and removes the text itself.
+  - **Prepress pack (4 tools)**: separations and ink-coverage proof, a preflight report, fixing hairlines, and grayscale conversion. The preflight report, hairline fix and grayscale conversion use the worker.
+  - **Make pack (7 tools)**, all running in the browser:
+    - ID and passport photos: background swap, filling a 4R or A4 sheet.
+    - Photo prints: 3R, 4R, 5R and wallet sizes on A4.
+    - Labels and envelopes: Avery/L-series templates, CSV import, a start-at position.
+    - Certificates and badges by mail merge.
+    - QR codes (Wi-Fi, contact card, WhatsApp) and barcodes (Code 128, EAN-13) as PDF, SVG or PNG.
+    - Printable paper in nine rulings, including Indonesian handwriting practice.
+    - Calendars, weekly planners, habit trackers and checklists, in Indonesian or English.
+  - **Scan pack (4 tools)**, all running in the browser:
+    - Photo to clean scan: finds the page edges in a phone photo, straightens the perspective, removes shadows (Clean, Black & white, Gray, Vivid) and saves a multi-page PDF or JPGs.
+    - ID card copy: front and back at real ID-1 size (85.6×54 mm) on one A4 or F4 page, with an optional diagonal "only for …" note.
+    - Signature extractor: a photo of a signature becomes a transparent PNG in black, blue or the original ink.
+    - Long screenshot to pages: trims margins and cuts receipts, chats and web captures into A4 pages between lines and bubbles.
+- Paper sizes 3R, 4R and 5R, plus **A3+ (32×48 cm)**, the sheet digital print shops commonly use. It is in Print Studio, the pipeline print step and every Make tool that picks a sheet.
+
+### Fixed
+- Planner reported a false "overflow" when it rotated cells to fit more on a sheet (for example 4R prints on A4).
+- Text drawn with the standard fonts no longer turns line breaks into "?".
+
+## [0.3.1] - 2026-12-07
+
+Release notes: [`releases/v0.3.1.md`](./releases/v0.3.1.md). Docs: [`updates/`](./updates/README.md). All package versions aligned at 0.3.1 (web, desktop, mobile, backend); Android `versionCode` 4.
 
 ### Added
 - **Confirm-and-install updates at launch (ADR-007, supersedes ADR-006 decisions D2/D3)**: when the native app (Tauri desktop, Android) starts and GitHub `releases/latest` is strictly newer than the installed version, a confirmation dialog appears; accepting downloads, verifies and installs it. Web never checks; iOS unsupported.

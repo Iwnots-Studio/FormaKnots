@@ -1,5 +1,7 @@
 "use client";
 
+import { writeToOutputFolder } from "./outputFolder";
+
 export type PlatformKind = "web" | "tauri" | "capacitor";
 
 interface TauriInternals {
@@ -465,6 +467,19 @@ export async function saveExportedBlob(
   filename: string,
   options?: { forceFolderPicker?: boolean }
 ): Promise<ExportOutcome> {
+  // A folder chosen in the top bar (web File System Access / desktop) wins, unless the caller asks for a picker.
+  if (!options?.forceFolderPicker) {
+    try {
+      const savedAs = await writeToOutputFolder(blob, filename);
+      if (savedAs) {
+        window.dispatchEvent(new CustomEvent("formaknot:file-saved", { detail: { name: savedAs } }));
+        return { status: "saved", filename: savedAs };
+      }
+    } catch {
+      // folder unavailable (moved, permission revoked): fall back to the normal save flow
+    }
+  }
+
   const tauri = getTauri();
   if (tauri) {
     try {

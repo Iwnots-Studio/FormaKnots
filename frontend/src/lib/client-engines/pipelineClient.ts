@@ -1,6 +1,9 @@
 import type { WorkerProcessedResult } from "@/lib/api/client";
 import type { StepConfig } from "@/components/pipeline/pipelineCatalog";
 import { optimizeZipInBrowser, packZipInBrowser } from "./archiveClient";
+import { DEFAULT_SPEC, planJob } from "@/lib/print/plan";
+import { prepareSources, renderPlan } from "@/lib/print/render";
+import { specForTask, type PrintTask } from "@/lib/print/extras";
 import { convertTabularInBrowser, ebookConvertInBrowser, textDocumentToPdfInBrowser } from "./dataClient";
 import {
   faviconPackInBrowser,
@@ -176,6 +179,23 @@ export async function runPipelineInBrowser(
           pageSize: p.page_size === "Letter" ? "Letter" : "A4",
         });
         nextFiles.push(toFile(out, `${stemOf(f.name)}_layout.pdf`));
+      }
+    } else if (step.operation === "print_impose") {
+      const tasks: PrintTask[] = ["booklet", "nup", "step", "cutstack", "tile", "marks"];
+      const task = tasks.includes(p.task as PrintTask) ? (p.task as PrintTask) : "booklet";
+      const base = specForTask(task, DEFAULT_SPEC);
+      const bleedMm = Math.min(20, Math.max(0, Number(p.bleed_mm ?? 0)));
+      const spec = {
+        ...base,
+        sheet: { ...base.sheet, size: String(p.sheet || base.sheet.size) },
+        bleed: { mm: bleedMm, generate: bleedMm > 0 ? ("mirror" as const) : ("none" as const) },
+        marks: { ...base.marks, crop: Boolean(p.crop_marks) },
+      };
+      for (const f of currentFiles) {
+        const prepared = await prepareSources([{ name: f.name, bytes: await f.arrayBuffer() }], spec);
+        const plan = planJob(spec, prepared.pages, stemOf(f.name));
+        const out = new Blob([(await renderPlan(plan, prepared.doc)).slice().buffer], { type: "application/pdf" });
+        nextFiles.push(toFile(out, `${stemOf(f.name)}_${task}.pdf`));
       }
     } else if (step.operation === "reposition_pdf") {
       for (const f of currentFiles) {

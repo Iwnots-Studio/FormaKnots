@@ -22,6 +22,19 @@ struct SidecarState {
     launch_files: Mutex<Vec<PathBuf>>,
 }
 
+/// Output folder the user picked; persisted so the renderer never supplies a raw path.
+struct OutputDirState {
+    store_file: PathBuf,
+}
+
+impl OutputDirState {
+    fn current(&self) -> Option<PathBuf> {
+        let raw = fs::read_to_string(&self.store_file).ok()?;
+        let dir = PathBuf::from(raw.trim());
+        dir.is_dir().then_some(dir)
+    }
+}
+
 #[derive(Serialize)]
 struct WorkerEndpointInfo {
     base_url: String,
@@ -211,6 +224,66 @@ async fn save_exported_file(
         .map_err(|e| format!("Invalid destination path: {e}"))?;
     fs::write(path, bytes).map_err(|e| format!("Failed writing file: {e}"))?;
     Ok(true)
+}
+
+#[tauri::command]
+fn get_output_dir(state: State<'_, OutputDirState>) -> Option<String> {
+    state.current().map(|d| d.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+async fn pick_output_dir(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let Some(picked) = app.dialog().file().blocking_pick_folder() else {
+        return Ok(None);
+    };
+    let dir = picked
+        .into_path()
+        .map_err(|e| format!("Invalid folder: {e}"))?;
+    let state = app.state::<OutputDirState>();
+    fs::write(&state.store_file, dir.to_string_lossy().as_bytes())
+        .map_err(|e| format!("Failed remembering folder: {e}"))?;
+    Ok(Some(dir.to_string_lossy().to_string()))
+}
+
+#[tauri::command]
+fn clear_output_dir(state: State<'_, OutputDirState>) {
+    let _ = fs::remove_file(&state.store_file);
+}
+
+/// Only a bare file name is accepted: no separators, no `..`, nothing that escapes the picked folder.
+fn safe_file_name(name: &str) -> Option<&str> {
+    let trimmed = name.trim();
+    let ok = !trimmed.is_empty()
+        && trimmed != "."
+        && trimmed != ".."
+        && !trimmed.contains(['/', '\\', ':', '\0'])
+        && Path::new(trimmed).file_name().map(|f| f == trimmed).unwrap_or(false);
+    ok.then_some(trimmed)
+}
+
+#[tauri::command]
+async fn save_to_output_dir(
+    state: State<'_, OutputDirState>,
+    file_name: String,
+    base64_data: String,
+) -> Result<String, String> {
+    let dir = state.current().ok_or("No output folder selected")?;
+    let name = safe_file_name(&file_name).ok_or("Invalid file name")?;
+    let bytes = B64
+        .decode(base64_data.as_bytes())
+        .map_err(|e| format!("Invalid payload encoding: {e}"))?;
+
+    let path = Path::new(name);
+    let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let ext = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let mut target = dir.join(name);
+    let mut n = 1;
+    while target.exists() {
+        target = dir.join(format!("{stem} ({n}){ext}"));
+        n += 1;
+    }
+    fs::write(&target, bytes).map_err(|e| format!("Failed writing file: {e}"))?;
+    Ok(target.to_string_lossy().to_string())
 }
 
 /// Only FormaKnot's own GitHub releases may be opened (ADR-006 D6). Validated again here because the
@@ -456,12 +529,19 @@ fn main() {
                 ipc_token,
                 launch_files: Mutex::new(launch_files.clone()),
             });
+            app.manage(OutputDirState {
+                store_file: data_dir.join("output_dir.txt"),
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             get_worker_endpoint,
             take_launch_files,
             save_exported_file,
+            get_output_dir,
+            pick_output_dir,
+            clear_output_dir,
+            save_to_output_dir,
             open_release_url,
             app_update_support,
             app_update_progress,

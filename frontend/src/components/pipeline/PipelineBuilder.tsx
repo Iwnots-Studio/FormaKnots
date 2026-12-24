@@ -235,7 +235,8 @@ export function PipelineBuilder() {
       const totalIn = files.reduce((s, f) => s + f.size, 0);
       let res: WorkerProcessedResult;
 
-      if (preferLocalEngine) {
+      // Print imposition runs in the browser only (the worker renders plans, not specs).
+      if (preferLocalEngine || steps.some((s) => s.operation === "print_impose")) {
         res = await executeLocal();
       } else {
         const fd = new FormData();
@@ -390,7 +391,7 @@ export function PipelineBuilder() {
               <button
                 type="button"
                 onClick={() => inputRef.current?.click()}
-                className="flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg bg-orange-700 px-4 text-sm font-semibold text-white hover:bg-orange-800"
+                className="flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700"
               >
                 <FolderUp className="h-4 w-4" />
                 Add Source Files ({files.length})

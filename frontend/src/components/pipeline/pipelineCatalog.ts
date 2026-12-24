@@ -11,6 +11,7 @@ export type StepOp =
   | "watermark_pdf"
   | "page_numbers_pdf"
   | "pdf_layout"
+  | "print_impose"
   | "ocr_extract"
   | "protect_pdf"
   | "unlock_pdf"
@@ -82,6 +83,12 @@ export const PIPELINE_STEP_CATALOG: PipelineStepMeta[] = [
     label: "Crop Margin & N-Up PDF",
     category: "pdf",
     defaultParams: { nup: 2, page_size: "A4", crop_top_pt: 0, crop_bottom_pt: 0, crop_left_pt: 0, crop_right_pt: 0 },
+  },
+  {
+    op: "print_impose",
+    label: "Print Imposition (Booklet, N-up, Marks)",
+    category: "pdf",
+    defaultParams: { task: "booklet", sheet: "A4", bleed_mm: 0, crop_marks: false },
   },
   {
     op: "reposition_pdf",
